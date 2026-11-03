@@ -1,0 +1,3 @@
+tags:
+  golden:
+    description: Image comparison tests; rendering can differ slightly between platforms.
