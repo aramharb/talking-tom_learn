@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'friends.dart';
 import 'game_state.dart';
 import 'home.dart';
+import 'onboarding.dart';
+import 'toon.dart';
 import 'voice.dart';
 import 'widgets.dart';
 
@@ -10,9 +13,20 @@ final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
-  final game = await GameState.load();
+  // the screen orientation and the saved game are prepared at the same time
+  final started = await Future.wait<Object?>([
+    SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
+    GameState.load(),
+  ]);
+  final game = started[1]! as GameState;
   final app = AppCtx(game, Voice(game), Ear());
+  // Start decoding the pictures of the guide (or of every character on the very first run, when
+  // they are all shown) now, so they are ready while the first screen is being built, instead of
+  // only starting to load once it is on screen.
+  final guide = game.mainFriend;
+  for (final f in guide == null ? Friends.all : [Friends.byId(guide)]) {
+    ToonRig.load(f.toon).ignore();
+  }
   runApp(MimoApp(app));
 }
 
@@ -42,7 +56,8 @@ class _MimoAppState extends State<MimoApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.inactive) {
       widget.app.game.save();
       widget.app.voice.stop();
       widget.app.ear.stop();
@@ -59,9 +74,17 @@ class _MimoAppState extends State<MimoApp> with WidgetsBindingObserver {
     showDialog<void>(
       context: ctx,
       builder: (c) => AlertDialog(
-        title: Text('${b.emoji} ${b.title}', style: const TextStyle(fontWeight: FontWeight.bold)),
+        title: Text(
+          '${b.emoji} ${b.title}',
+          style: const TextStyle(fontWeight: FontWeight.bold),
+        ),
         content: Text(b.id == 'lvl' ? b.desc : '${b.desc}\n\nBonus: +15 🪙'),
-        actions: [TextButton(onPressed: () => Navigator.pop(c), child: const Text('Yay! 🎉', style: TextStyle(fontSize: 18)))],
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(c),
+            child: const Text('Yay! 🎉', style: TextStyle(fontSize: 18)),
+          ),
+        ],
       ),
     ).then((_) {
       _showingBanner = false;
@@ -76,7 +99,13 @@ class _MimoAppState extends State<MimoApp> with WidgetsBindingObserver {
       debugShowCheckedModeBanner: false,
       theme: mimoTheme(),
       navigatorKey: navigatorKey,
-      home: HomeScreen(widget.app),
+      // First run: choose a guide character and a language before the app begins.
+      home: ListenableBuilder(
+        listenable: widget.app.game,
+        builder: (_, _) => widget.app.game.needsSetup
+            ? OnboardingScreen(widget.app)
+            : HomeScreen(widget.app),
+      ),
     );
   }
 }

@@ -7,7 +7,8 @@ plugins {
 android {
     namespace = "com.aramharb.mimo_learns"
     compileSdk = flutter.compileSdkVersion
-    ndkVersion = flutter.ndkVersion
+    // Pinned to an NDK that is already installed locally (avoids a ~1 GB download of flutter.ndkVersion).
+    ndkVersion = "28.0.13004108"
 
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
@@ -34,6 +35,10 @@ android {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")
+            // The camera, face detection and speech plug-ins use native code and reflection that
+            // code shrinking can break on a real phone in ways an emulator never shows. Safer off.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }

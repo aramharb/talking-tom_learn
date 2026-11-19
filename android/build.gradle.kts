@@ -19,6 +19,17 @@ subprojects {
     project.evaluationDependsOn(":app")
 }
 
+// Plugins (e.g. jni) default to flutter.ndkVersion; force the locally installed NDK instead.
+subprojects {
+    if (project.name != "app") {
+        afterEvaluate {
+            extensions.findByName("android")?.let {
+                (it as com.android.build.gradle.BaseExtension).ndkVersion = "28.0.13004108"
+            }
+        }
+    }
+}
+
 tasks.register<Delete>("clean") {
     delete(rootProject.layout.buildDirectory)
 }

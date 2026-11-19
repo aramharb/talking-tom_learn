@@ -1,8 +1,14 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Mimo hears you (voice mode, Echo & Speak) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
-    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- No INTERNET permission: the app works completely offline. (Debug and profile runs add it
+         themselves, in src/debug and src/profile, because hot reload needs it. A release build
+         removes it, see src/release.) -->
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <!-- Mirror mode: the front camera, to copy the player's smile. Nothing is saved or sent. -->
+    <uses-permission android:name="android.permission.CAMERA"/>
+    <uses-feature android:name="android.hardware.camera" android:required="false"/>
+    <uses-feature android:name="android.hardware.camera.front" android:required="false"/>
     <application
         android:label="Mimo Learns"
         android:name="${applicationName}"
@@ -34,6 +40,12 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- Use the Skia renderer instead of Impeller. On this phone (a MediaTek GPU) Impeller needed
+             15 to 16 seconds to prepare its drawing programs before the first screen; Skia needs
+             under 4. Measured on the real phone. -->
+        <meta-data
+            android:name="io.flutter.embedding.android.EnableImpeller"
+            android:value="false" />
     </application>
     <!-- Required to query activities that can process text, see:
          https://developer.android.com/training/package-visibility and

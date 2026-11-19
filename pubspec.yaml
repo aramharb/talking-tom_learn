@@ -1,5 +1,5 @@
 name: mimo_learns
-description: "Mimo Learns: educational talking cat"
+description: "Mimo Learns: educational talking animals"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -38,10 +38,16 @@ dependencies:
   speech_to_text: ^7.5.0
   shared_preferences: ^2.5.6
   sensors_plus: ^7.1.1
+  # Mirror mode: the front camera, and on-device face detection (nothing leaves the phone).
+  camera: ^0.12.2
+  google_mlkit_face_detection: ^1.0.1
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
+
+  # Only used by tool/bake_characters_test.dart to turn the character SVGs into PNG layers.
+  flutter_svg: ^2.0.10
 
   # The "flutter_lints" package below contains a set of recommended lints to
   # encourage good coding practices. The lint set provided by the package is
@@ -60,6 +66,11 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  # The owl and the hedgehog, baked into one small PNG per animated part.
+  # Regenerate with: flutter test tool/bake_characters_test.dart
+  assets:
+    - assets/characters/layers/
 
   # To add assets to your application, add an assets section, like this:
   # assets:

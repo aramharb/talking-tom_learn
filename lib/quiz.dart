@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import 'content.dart';
+import 'group_banner.dart';
 import 'mimo_cat.dart';
 import 'widgets.dart';
 
@@ -21,7 +22,15 @@ class _QuizScreenState extends State<QuizScreen> {
   late List<Question> questions;
   int idx = 0, score = 0, reactKey = 0;
   int? picked;
+
+  /// The group of questions being played (chosen at random), and the stars it earned.
+  int group = 0;
+  int? lastGroup, earned;
   Mood mood = Mood.normal;
+
+  /// For memory questions: true once the flashed card has been hidden.
+  bool flashGone = false;
+  Timer? _flashTimer;
 
   @override
   void initState() {
@@ -29,8 +38,23 @@ class _QuizScreenState extends State<QuizScreen> {
     _newRound();
   }
 
+  @override
+  void dispose() {
+    _flashTimer?.cancel();
+    super.dispose();
+  }
+
+  void _hideFlash() {
+    _flashTimer?.cancel();
+    if (!mounted) return;
+    setState(() => flashGone = true);
+  }
+
   void _newRound() {
-    questions = Content.round(widget.subject, app.game.difficulty, lang);
+    group = app.game.pickGroup(widget.subject, not: lastGroup);
+    lastGroup = group;
+    earned = null;
+    questions = Content.groupRound(widget.subject, group, lang);
     idx = 0;
     score = 0;
     picked = null;
@@ -41,6 +65,14 @@ class _QuizScreenState extends State<QuizScreen> {
   void _announce() {
     if (!mounted || idx >= questions.length) return;
     final q = questions[idx];
+    _flashTimer?.cancel();
+    flashGone = q.flash.isEmpty;
+    if (q.flash.isNotEmpty) {
+      _flashTimer = Timer(Duration(seconds: q.flashSecs), _hideFlash);
+      app.voice.say(q.speak, lang: q.speakLang);
+      if (mounted) setState(() {});
+      return;
+    }
     app.voice.say(q.speak, lang: q.speakLang);
   }
 
@@ -77,6 +109,7 @@ class _QuizScreenState extends State<QuizScreen> {
     });
     if (done) {
       app.game.finishRound(widget.subject, score, questions.length);
+      earned = app.game.saveGroup(widget.subject, group, score, questions.length);
       setState(() {
         mood = score >= questions.length / 2 ? Mood.happy : Mood.normal;
         reactKey++;
@@ -105,13 +138,40 @@ class _QuizScreenState extends State<QuizScreen> {
       ],
       MimoTalk(app, mood, reactKey: reactKey),
       const SizedBox(height: 8),
+      _groupBanner(),
+      const SizedBox(height: 8),
       if (!done) ..._question() else ..._results(),
     ]);
   }
 
+  /// Which group is being played, the topic's level and how many groups are finished.
+  Widget _groupBanner() => GroupBanner(app.game, widget.subject, group);
+
   List<Widget> _question() {
     final q = questions[idx];
     final tall = q.options.any((o) => o.length > 14);
+    final hiding = q.flash.isNotEmpty && !flashGone;
+    if (hiding) {
+      return [
+        Material(
+          color: Colors.white,
+          elevation: 3,
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.all(20),
+            child: Column(children: [
+              const Text('👀 Remember this!', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kInk)),
+              const SizedBox(height: 10),
+              Text(q.flash,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 40, height: 1.3, fontWeight: FontWeight.w900, color: kInk)),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 10),
+        BigButton("I'm ready ✅", _hideFlash),
+      ];
+    }
     return [
       Row(children: [
         Text('Question ${idx + 1}/${questions.length}', style: const TextStyle(fontSize: 13, color: kInk)),
@@ -186,6 +246,9 @@ class _QuizScreenState extends State<QuizScreen> {
           padding: const EdgeInsets.all(20),
           child: Column(children: [
             Text(stars, style: const TextStyle(fontSize: 48)),
+            if (earned != null)
+              Text('Group ${group + 1} saved: ${'⭐' * earned!}${'☆' * (3 - earned!)}',
+                  style: const TextStyle(fontSize: 14, color: kInk)),
             Text('$score / $n correct', style: const TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: kInk)),
             Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -196,7 +259,7 @@ class _QuizScreenState extends State<QuizScreen> {
         ),
       ),
       const SizedBox(height: 12),
-      BigButton('Play again 🔁', () => setState(_newRound)),
+      BigButton('Next random group 🎲', () => setState(_newRound)),
       const SizedBox(height: 8),
       BigButton('Back home 🏠', () => Navigator.of(context).maybePop(), color: kTeal),
     ];

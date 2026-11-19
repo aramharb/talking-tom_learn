@@ -1,31 +1,73 @@
 import 'dart:math';
 
 import 'data.dart';
+import 'group_data.dart';
+import 'topic_rounds.dart';
 
-enum Subject { math, science, language, counting, clock, spelling, memory, echo }
+enum Subject {
+  math, science, language, counting, clock, spelling, memory, echo,
+  // character topics
+  animals, plants, chemistry, space, body,
+  bigMath, geometry, teasers,
+  landmarks, traditions, atlas, flags,
+  sentences, opposites, rhymes,
+  colorLab, artists, symmetry, patterns,
+  numberRecall, missing, oddOne, wordRecall,
+  missingLetter, grammar, abcOrder, wordMatch,
+  // features with groups of their own
+  painting, stories,
+  // football (Bao the panda)
+  football, rules, worldCup, legends, penalty,
+}
 
 extension SubjectInfo on Subject {
-  String get title => const {
-        Subject.math: 'Math Kitchen',
-        Subject.science: 'Science & World',
-        Subject.language: 'Language Lab',
-        Subject.counting: 'Counting Safari',
-        Subject.clock: 'Clock Class',
-        Subject.spelling: 'Spelling Bee',
-        Subject.memory: 'Memory Match',
-        Subject.echo: 'Echo & Speak',
-      }[this]!;
+  static const _info = <Subject, (String, String)>{
+    Subject.math: ('Math Kitchen', '🍎'),
+    Subject.science: ('Science & World', '🔬'),
+    Subject.language: ('Language Lab', '🗣️'),
+    Subject.counting: ('Counting Safari', '🦁'),
+    Subject.clock: ('Clock Class', '🕒'),
+    Subject.spelling: ('Spelling Bee', '🔤'),
+    Subject.memory: ('Memory Match', '🧠'),
+    Subject.echo: ('Echo & Speak', '🎤'),
+    Subject.animals: ('Animal Field', '🦁'),
+    Subject.plants: ('Plant Garden', '🌱'),
+    Subject.chemistry: ('Chemistry Lab', '🧪'),
+    Subject.space: ('Space & Earth', '🪐'),
+    Subject.body: ('Human Body', '🫀'),
+    Subject.bigMath: ('Big Math', '➗'),
+    Subject.geometry: ('Geometry', '📐'),
+    Subject.teasers: ('Brain Teasers', '🧩'),
+    Subject.landmarks: ('Landmarks', '🗼'),
+    Subject.traditions: ('Food & Festivals', '🎎'),
+    Subject.atlas: ('World Atlas', '🗺️'),
+    Subject.flags: ('Flag Quiz', '🏳️'),
+    Subject.sentences: ('Finish the Sentence', '✍️'),
+    Subject.opposites: ('Opposites', '↔️'),
+    Subject.rhymes: ('Rhyme Time', '🎵'),
+    Subject.colorLab: ('Color Lab', '🎨'),
+    Subject.artists: ('Art Gallery', '🖼️'),
+    Subject.symmetry: ('Mirror Shapes', '🪞'),
+    Subject.patterns: ('Pattern Maker', '🔷'),
+    Subject.numberRecall: ('Number Recall', '🔢'),
+    Subject.missing: ("What's Missing?", '🔍'),
+    Subject.oddOne: ('Odd One Out', '🤔'),
+    Subject.wordRecall: ('Word Recall', '💭'),
+    Subject.missingLetter: ('Missing Letter', '🔡'),
+    Subject.grammar: ('Grammar Garden', '📝'),
+    Subject.abcOrder: ('ABC Order', '🔠'),
+    Subject.wordMatch: ('Word Match', '🖼️'),
+    Subject.painting: ('Painting Challenges', '🎨'),
+    Subject.stories: ('Story Groups', '📚'),
+    Subject.football: ('Football Quiz', '⚽'),
+    Subject.rules: ('Football Rules', '📋'),
+    Subject.worldCup: ('World Cup', '🏆'),
+    Subject.legends: ('Football Legends', '🌟'),
+    Subject.penalty: ('Penalty Shootout', '🥅'),
+  };
 
-  String get emoji => const {
-        Subject.math: '🍎',
-        Subject.science: '🔬',
-        Subject.language: '🗣️',
-        Subject.counting: '🦁',
-        Subject.clock: '🕒',
-        Subject.spelling: '🔤',
-        Subject.memory: '🧠',
-        Subject.echo: '🎤',
-      }[this]!;
+  String get title => _info[this]!.$1;
+  String get emoji => _info[this]!.$2;
 }
 
 /// One multiple-choice question. [speak] is read aloud when it appears, [reveal] after answering.
@@ -41,7 +83,13 @@ class Question {
   final String reveal;
   final String revealLang;
 
+  /// A memory flash: shown for [flashSecs] seconds, then hidden before the answers appear.
+  final String flash;
+  final int flashSecs;
+
   const Question({
+    this.flash = '',
+    this.flashSecs = 4,
     required this.prompt,
     required this.speak,
     required this.options,
@@ -82,12 +130,12 @@ extension WordX on WordData {
 }
 
 class Content {
-  static final Random _r = Random();
+  static Random _r = Random();
 
-  static const langNames = {'fr': 'French', 'es': 'Spanish', 'ar': 'Arabic', 'en': 'English'};
-  static const langFlags = {'fr': '🇫🇷', 'es': '🇪🇸', 'ar': '🇸🇦', 'en': '🇬🇧'};
-  static const sttLocales = {'fr': 'fr_FR', 'es': 'es_ES', 'ar': 'ar_SA', 'en': 'en_US'};
-  static const ttsLocales = {'fr': 'fr-FR', 'es': 'es-ES', 'ar': 'ar-SA', 'en': 'en-US'};
+  static const langNames = {'fr': 'French', 'es': 'Spanish', 'ar': 'Arabic', 'en': 'English', 'it': 'Italian'};
+  static const langFlags = {'fr': '🇫🇷', 'es': '🇪🇸', 'ar': '🇸🇦', 'en': '🇬🇧', 'it': '🇮🇹'};
+  static const sttLocales = {'fr': 'fr_FR', 'es': 'es_ES', 'ar': 'ar_SA', 'en': 'en_US', 'it': 'it_IT'};
+  static const ttsLocales = {'fr': 'fr-FR', 'es': 'es-ES', 'ar': 'ar-SA', 'en': 'en-US', 'it': 'it-IT'};
 
   static const praise = [
     'Purr-fect!', 'Meow-velous!', 'You are so smart!', 'Yay! Correct!', 'Great job!',
@@ -127,7 +175,7 @@ class Content {
 
   static const storyCategories = [
     ['Science', '🔬'], ['Nature', '🌿'], ['Space', '🚀'], ['Kindness', '🤝'],
-    ['Adventure', '🏰'], ['World', '🌍'], ['Math', '🧮'], ['Bedtime', '🌙'],
+    ['Adventure', '🏰'], ['World', '🌍'], ['Math', '🧮'], ['Bedtime', '🌙'], ['Art', '🎨'],
   ];
 
   static const _countThings = [
@@ -142,7 +190,68 @@ class Content {
 
   // ---------------- rounds ----------------
 
+  // ---------------- groups ----------------
+
+  /// Every topic has this many groups. A group is a fixed set of questions that is saved when you
+  /// finish it. Each time you play, a group is chosen at random (see [GameState.pickGroup]).
+  static const groups = 10;
+
+  static const groupNames = [
+    'Sprout', 'Explorer', 'Adventurer', 'Navigator', 'Detective',
+    'Champion', 'Wizard', 'Hero', 'Legend', 'Grand Master',
+  ];
+  static const groupEmojis = ['🌱', '🧭', '🎒', '⛵', '🔍', '🏅', '🧙', '🦸', '👑', '🏆'];
+
+  /// How hard group [g] is (1 to 3). Made-up topics (math, clock...) get harder with the group.
+  static int levelOf(int g) => g < 4 ? 1 : (g < 7 ? 2 : 3);
+
+  /// The fixed questions of group [group] of subject [s]. Always the same for the same group
+  /// (the language topic differs per language).
+  static List<Question> groupRound(Subject s, int group, String lang) => _seeded(s, group, lang, () {
+        if (TopicRounds.hasBank(s)) return TopicRounds.group(s, group);
+        return round(s, levelOf(group), lang, n: 6);
+      });
+
+  /// Runs [make] with a random source that is fixed by the group, so the group never changes.
+  /// (Only the language topic, the memory cards and Echo depend on the language too.)
+  static T _seeded<T>(Subject s, int group, String lang, T Function() make) {
+    final usesLang = s == Subject.language || s == Subject.memory || s == Subject.echo;
+    final langSeed = usesLang ? lang.codeUnits.fold<int>(0, (a, c) => (a * 31 + c) & 0xFFFFF) : 0;
+    final seed = s.index * 7919 + group * 104729 + langSeed;
+    final oldR = _r, oldT = TopicRounds.rng;
+    _r = Random(seed);
+    TopicRounds.rng = Random(seed + 1);
+    try {
+      return make();
+    } finally {
+      _r = oldR;
+      TopicRounds.rng = oldT;
+    }
+  }
+
+  /// The six words of spelling group [g]; they get longer as the group number grows.
+  static List<SpellData> spellingGroup(int g) =>
+      _seeded(Subject.spelling, g, '', () => spellingRound(levelOf(g), 6));
+
+  /// The cards of memory group [g] (more pairs as the group number grows).
+  static List<MemoryCard> memoryGroup(int g, String lang) =>
+      _seeded(Subject.memory, g, lang, () => memoryCards(levelOf(g), lang));
+
+  /// The five phrases of Echo group [g]. English has written phrases; for the other languages the
+  /// group is five words of the vocabulary said in that language.
+  static List<String> echoGroup(String lang, int g) {
+    if (lang == 'en') return kEchoGroups[g % kEchoGroups.length];
+    return _seeded(Subject.echo, g, lang, () {
+      final words = (kVocab.toList()..shuffle(_r)).take(5).toList();
+      return [for (final w in words) w.word(lang)];
+    });
+  }
+
+  /// The five things to paint in painting group [g]: [emoji, what].
+  static List<List<String>> paintGroup(int g) => kPaintGroups[g % kPaintGroups.length];
+
   static List<Question> round(Subject s, int d, String lang, {int n = 8}) {
+    if (TopicRounds.handles(s)) return TopicRounds.round(s, d, n: n);
     if (s == Subject.science) {
       final pool = kScience.where((q) => int.parse(q[0]) <= d).toList()..shuffle(_r);
       return pool.take(n).map(_science).toList();
@@ -162,7 +271,8 @@ class Content {
         default:
           q = math(d);
       }
-      if (!out.any((o) => o.prompt == q.prompt && o.big == q.big)) out.add(q);
+      // (clock questions all read alike, so the time on the clock must count too)
+      if (!out.any((o) => o.prompt == q.prompt && o.big == q.big && o.clock?.join(':') == q.clock?.join(':'))) out.add(q);
     }
     return out;
   }

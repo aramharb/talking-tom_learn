@@ -62,9 +62,14 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
     // find the target word through the hint button: cost 2 coins per letter
     final before = app.game.coins;
-    for (var i = 0; i < 4; i++) {
+    // (the group is chosen at random, so the word may be short or long: hint until it is solved)
+    for (var i = 0; i < 9; i++) {
       final hint = find.text('💡 Hint (2 🪙)');
-      if (hint.evaluate().isEmpty) break;
+      if (hint.evaluate().isEmpty ||
+          find.textContaining('Next word').evaluate().isNotEmpty ||
+          find.textContaining('Finish').evaluate().isNotEmpty) {
+        break;
+      }
       await tester.tap(hint);
       await tester.pump(const Duration(milliseconds: 100));
     }

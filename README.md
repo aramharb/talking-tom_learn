@@ -40,7 +40,7 @@ No Android Studio? Push to GitHub and open **Actions → "Build Flutter APK" →
 | 🔤 **Spelling Bee** | Mimo says a word, kid builds it from letter tiles. Hints cost coins. |
 | 🧠 **Memory Match** | Match pictures with their words in the language you're learning. |
 | 🎤 **Echo & Speak** | Mimo repeats you in a funny voice (Kitten / Deep / Chipmunk / Slow). **"Say it right"** scores your pronunciation in English, French, Spanish or Arabic. |
-| 📚 **Story Time** | 40 stories in 8 categories with a story of the day. Mimo reads aloud while each word lights up; every story ends with a lesson. |
+| 📚 **Story Time** | 50 stories in 8 categories with a story of the day. Mimo reads aloud while each word lights up; every story ends with a lesson. |
 | 🛍️ **Shop** | Spend coins on food, toys, hats, glasses, bow ties and fur colors. |
 | 🏆 **Trophies** | 18 achievements, daily goal, daily streak, levels. |
 | 💤 **Sleep** | Put Mimo to bed to restore energy. Food, energy, joy and brain meters change over time. |

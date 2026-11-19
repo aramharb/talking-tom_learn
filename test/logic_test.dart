@@ -73,9 +73,9 @@ void main() {
     });
 
     test('data library is complete', () {
-      expect(kStories.length, 40);
-      expect(kScience.length, 38);
-      expect(kVocab.length, 20);
+      expect(kStories.length, 50);
+      expect(kScience.length, 48);
+      expect(kVocab.length, greaterThanOrEqualTo(50), reason: 'enough words for 10 different memory groups');
       expect(kJokes.length, 12);
       expect(kRiddles.length, 10);
       expect(kFacts.length, 20);

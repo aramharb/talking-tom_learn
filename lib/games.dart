@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'content.dart';
 import 'data.dart';
+import 'group_banner.dart';
 import 'mimo_cat.dart';
 import 'widgets.dart';
 
@@ -20,6 +21,8 @@ class SpellingScreen extends StatefulWidget {
 class _SpellingScreenState extends State<SpellingScreen> {
   AppCtx get app => widget.app;
   late List<SpellData> words;
+  int group = 0;
+  int? lastGroup, earned;
   List<String> tiles = [];
   final List<int> slots = [];
   int idx = 0, score = 0, reactKey = 0;
@@ -36,7 +39,10 @@ class _SpellingScreenState extends State<SpellingScreen> {
   }
 
   void _newRound() {
-    words = Content.spellingRound(app.game.difficulty, 6);
+    group = app.game.pickGroup(Subject.spelling, not: lastGroup);
+    lastGroup = group;
+    earned = null;
+    words = Content.spellingGroup(group);
     idx = 0;
     score = 0;
     mood = Mood.normal;
@@ -48,7 +54,7 @@ class _SpellingScreenState extends State<SpellingScreen> {
     solved = false;
     wrong = false;
     failedOnce = false;
-    tiles = w == null ? [] : Content.tiles(w!.word, app.game.difficulty);
+    tiles = w == null ? [] : Content.tiles(w!.word, Content.levelOf(group));
     final cur = w;
     if (cur != null) scheduleMicrotask(() => mounted ? app.voice.say('Spell the word: ${cur.word}') : null);
   }
@@ -111,6 +117,7 @@ class _SpellingScreenState extends State<SpellingScreen> {
     });
     if (done) {
       app.game.finishRound(Subject.spelling, score, words.length);
+      earned = app.game.saveGroup(Subject.spelling, group, score, words.length);
       setState(() {
         mood = Mood.happy;
         reactKey++;
@@ -124,6 +131,8 @@ class _SpellingScreenState extends State<SpellingScreen> {
     final cur = w;
     return ScreenScaffold('Spelling Bee', '🔤', app, [
       MimoTalk(app, mood, reactKey: reactKey),
+      const SizedBox(height: 8),
+      GroupBanner(app.game, Subject.spelling, group),
       const SizedBox(height: 8),
       if (cur != null) ...[
         Row(children: [
@@ -199,11 +208,14 @@ class _SpellingScreenState extends State<SpellingScreen> {
               Text(score == words.length ? '🏆' : '🐝', style: const TextStyle(fontSize: 56)),
               Text('$score / ${words.length} on the first try',
                   style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: kInk)),
+              if (earned != null)
+                Text('Group ${group + 1} saved: ${'⭐' * earned!}${'☆' * (3 - earned!)}',
+                    style: const TextStyle(fontSize: 14, color: kInk)),
             ]),
           ),
         ),
         const SizedBox(height: 12),
-        BigButton('Play again 🔁', () => setState(_newRound)),
+        BigButton('Next random group 🎲', () => setState(_newRound)),
         const SizedBox(height: 8),
         BigButton('Back home 🏠', () => Navigator.of(context).maybePop(), color: kTeal),
       ],
@@ -225,6 +237,8 @@ class _MemoryScreenState extends State<MemoryScreen> {
   AppCtx get app => widget.app;
   late String lang = app.game.targetLang;
   late List<MemoryCard> cards;
+  int group = 0;
+  int? lastGroup, earned;
   final List<int> up = [];
   final Set<int> matched = {};
   int moves = 0, reactKey = 0;
@@ -238,7 +252,10 @@ class _MemoryScreenState extends State<MemoryScreen> {
   }
 
   void _newRound() {
-    cards = Content.memoryCards(app.game.difficulty, lang);
+    group = app.game.pickGroup(Subject.memory, not: lastGroup);
+    lastGroup = group;
+    earned = null;
+    cards = Content.memoryGroup(group, lang);
     up.clear();
     matched.clear();
     moves = 0;
@@ -263,6 +280,9 @@ class _MemoryScreenState extends State<MemoryScreen> {
         });
         if (matched.length == cards.length) {
           app.game.winMemory();
+          // few moves = more stars: 3 for a near-perfect game, 2 for a good one, 1 for finishing
+          final pairs = cards.length ~/ 2;
+          earned = app.game.saveStars(Subject.memory, group, moves <= pairs * 1.6 ? 3 : (moves <= pairs * 2.6 ? 2 : 1));
           app.voice.say('You matched them all in $moves moves! Amazing!');
         }
       } else {
@@ -296,6 +316,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
       }),
       MimoTalk(app, mood, reactKey: reactKey, hint: 'Match each picture with its word!'),
       VoiceWarning(app),
+      GroupBanner(app.game, Subject.memory, group),
       Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Text('Moves: $moves   ·   Pairs: ${matched.length ~/ 2}/${cards.length ~/ 2}',
@@ -315,10 +336,10 @@ class _MemoryScreenState extends State<MemoryScreen> {
         ),
       if (won) ...[
         const SizedBox(height: 12),
-        const Text('🎉 You won! +10 🪙',
-            textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold, color: kInk)),
+        Text('🎉 You won! +10 🪙${earned == null ? '' : '   Group ${group + 1} saved: ${'⭐' * earned!}${'☆' * (3 - earned!)}'}',
+            textAlign: TextAlign.center, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kInk)),
         const SizedBox(height: 8),
-        BigButton('Play again 🔁', () => setState(_newRound)),
+        BigButton('Next random group 🎲', () => setState(_newRound)),
       ],
     ]);
   }

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'content.dart';
 import 'data.dart';
 import 'game_state.dart';
+import 'group_banner.dart';
 import 'mimo_cat.dart';
 import 'widgets.dart';
 
@@ -22,8 +23,12 @@ class _StoryScreenState extends State<StoryScreen> {
   AppCtx get app => widget.app;
   StoryData? open;
   String? category;
+  late String storyLang = app.game.targetLang;
   final Set<String> rewarded = {};
   final StoryData today = Content.storyOfTheDay();
+
+  /// The random group of five stories on offer (a group is finished when all five are read).
+  late int sgroup = app.game.pickStoryGroup();
 
   void _close() {
     app.voice.stop();
@@ -64,6 +69,12 @@ class _StoryScreenState extends State<StoryScreen> {
         ]),
       ),
       const SizedBox(height: 8),
+      SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: LangChips(storyLang, const ['en', 'ar', 'fr', 'es', 'it'], (l) => setState(() => storyLang = l)),
+      ),
+      const SizedBox(height: 8),
+      if (category == null) ..._groupCard(),
       if (category == null)
         Material(
           color: const Color(0xFFFFF59D),
@@ -80,7 +91,7 @@ class _StoryScreenState extends State<StoryScreen> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     const Text('⭐ Story of the day', style: TextStyle(fontSize: 12, color: Color(0xFF6D4C41))),
-                    Text(today.title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kInk)),
+                    Text(today.titleIn(storyLang), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: kInk)),
                   ]),
                 ),
                 const Text('▶', style: TextStyle(fontSize: 22, color: kOrange)),
@@ -109,7 +120,7 @@ class _StoryScreenState extends State<StoryScreen> {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text(st.title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: kInk)),
+                      Text(st.titleIn(storyLang), style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold, color: kInk)),
                       Text(
                         '${Content.storyCategories.firstWhere((c) => c[0] == st.category, orElse: () => ['', ''])[1]} ${st.category}',
                         style: const TextStyle(fontSize: 12, color: Color(0xFF6D4C41)),
@@ -125,23 +136,74 @@ class _StoryScreenState extends State<StoryScreen> {
     ];
   }
 
+  /// A random group of five stories: finish all five to save the group and earn coins.
+  List<Widget> _groupCard() {
+    final g = app.game;
+    final ids = g.storyGroup(sgroup);
+    final read = g.storyGroupRead(sgroup);
+    return [
+      GroupBanner(g, Subject.stories, sgroup, note: '$read of ${ids.length} stories read'),
+      const SizedBox(height: 6),
+      for (final i in ids)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 2),
+          child: Material(
+            color: g.storyIsRead(i) ? const Color(0xFFE8F5E9) : Colors.white,
+            borderRadius: BorderRadius.circular(12),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => setState(() => open = kStories[i]),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                child: Row(children: [
+                  Text(kStories[i].emoji, style: const TextStyle(fontSize: 22)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(kStories[i].titleIn(storyLang),
+                        style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: kInk)),
+                  ),
+                  Text(g.storyIsRead(i) ? '✅' : '▶', style: const TextStyle(fontSize: 18, color: kOrange)),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: MChip('🎲 Another random group', onTap: () => setState(() => sgroup = g.pickStoryGroup(not: sgroup))),
+      ),
+      const SizedBox(height: 8),
+    ];
+  }
+
   List<Widget> _reader(StoryData s) {
     final v = app.voice;
-    final active = v.currentText == s.text;
+    final textToRead = s.textIn(storyLang);
+    final titleToRead = s.titleIn(storyLang);
+    final lessonToRead = s.lessonIn(storyLang);
+
+    final active = v.currentText == textToRead;
     final reading = active && v.speaking;
     final r = active ? v.range : null;
     const base = TextStyle(fontSize: 19, height: 1.45, color: kInk);
     final spans = <InlineSpan>[];
-    if (r == null || r.$1 < 0 || r.$2 > s.text.length || r.$1 >= r.$2) {
-      spans.add(TextSpan(text: s.text));
+    if (r == null || r.$1 < 0 || r.$2 > textToRead.length || r.$1 >= r.$2) {
+      spans.add(TextSpan(text: textToRead));
     } else {
-      spans.add(TextSpan(text: s.text.substring(0, r.$1)));
+      spans.add(TextSpan(text: textToRead.substring(0, r.$1)));
       spans.add(TextSpan(
-          text: s.text.substring(r.$1, r.$2),
+          text: textToRead.substring(r.$1, r.$2),
           style: const TextStyle(backgroundColor: Color(0xFFFFEB3B), fontWeight: FontWeight.bold)));
-      spans.add(TextSpan(text: s.text.substring(r.$2)));
+      spans.add(TextSpan(text: textToRead.substring(r.$2)));
     }
     return [
+      if (s.titles != null) ...[
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: LangChips(storyLang, const ['en', 'ar', 'fr', 'es', 'it'], (l) => setState(() => storyLang = l)),
+        ),
+        const SizedBox(height: 10),
+      ],
       Material(
         color: Colors.white,
         elevation: 3,
@@ -149,15 +211,15 @@ class _StoryScreenState extends State<StoryScreen> {
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${s.emoji} ${s.title}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: kInk)),
+            Text('${s.emoji} $titleToRead', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, color: kInk)),
             const SizedBox(height: 8),
             RichText(text: TextSpan(style: base, children: spans)),
-            if (s.lesson.isNotEmpty) ...[
+            if (lessonToRead.isNotEmpty) ...[
               const SizedBox(height: 10),
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(color: const Color(0xFFE8F5E9), borderRadius: BorderRadius.circular(12)),
-                child: Text('💡 ${s.lesson}', style: const TextStyle(fontSize: 14, color: kInk)),
+                child: Text('💡 $lessonToRead', style: const TextStyle(fontSize: 14, color: kInk)),
               ),
             ],
           ]),
@@ -168,8 +230,15 @@ class _StoryScreenState extends State<StoryScreen> {
         BigButton('⏹ Stop', v.stop, color: const Color(0xFFE53935))
       else
         BigButton('▶ Read to me', () {
-          v.say(s.text, caption: s.title, rate: 0.85);
+          v.say(textToRead, lang: storyLang, caption: titleToRead, rate: 0.85);
           if (rewarded.add(s.title)) app.game.storyRead();
+          // remembered for good, and finishing the last story of a group saves the group
+          final done = app.game.markStoryRead(kStories.indexOf(s));
+          if (done) {
+            Future.delayed(const Duration(seconds: 1), () {
+              if (mounted) setState(() {});
+            });
+          }
         }),
       const SizedBox(height: 8),
       BigButton('📚 More stories', _close, color: kTeal),
@@ -492,6 +561,13 @@ class _ParentScreenState extends State<ParentScreen> {
                     if (!v) app.voice.stop();
                   },
                 ),
+              ]),
+              Row(children: [
+                const Expanded(
+                  child: Text('📷 Camera and microphone helper\n(the guide copies smiles and repeats words; nothing is saved or sent)',
+                      style: TextStyle(fontSize: 14, color: kInk)),
+                ),
+                Switch(value: g.senseConsent == true, onChanged: g.setSenseConsent),
               ]),
               const Text("Mimo's voice pitch", style: TextStyle(fontSize: 13, color: kInk)),
               Slider(
