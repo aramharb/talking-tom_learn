@@ -207,6 +207,39 @@ class Move {
 class Moves {
   static const idle = Pose();
 
+  // ---- reactions to touch (see SoloStage); they are not part of [all] ----
+
+  /// Swipe up: crouch, spring into the air with the arms up and the knees tucked, land.
+  static const jump = Move('jump', 'Jump', '🦘', 170, 1, [
+    Pose(bob: 7, lA: 30, rA: 30),
+    Pose(bob: -30, lA: 170, rA: 170, legL: 9, legR: 9),
+    Pose(bob: -34, lA: 178, rA: 178, legL: 10, legR: 10),
+    Pose(bob: 6, lA: 40, rA: 40),
+    Pose(),
+  ], mirrorSecond: false);
+
+  /// Swipe down: stumble, fall over and lie sprawled on the ground with the arms flung out, then
+  /// get up again.
+  static const flop = Move('flop', 'Flop', '🥴', 200, 1, [
+    Pose(lean: -8, lA: 60, rA: 60),
+    Pose(lean: 40, bob: 4, lA: 120, rA: 120),
+    Pose(lean: 82, bob: 8, lA: 110, rA: 150, spread: 10, head: 18),
+    Pose(lean: 82, bob: 8, lA: 100, rA: 160, spread: 12, head: 22),
+    Pose(lean: 82, bob: 8, lA: 100, rA: 160, spread: 12, head: 22),
+    Pose(lean: 40, bob: 4, lA: 60, rA: 60),
+    Pose(),
+  ], mirrorSecond: false);
+
+  /// A tap on the face: the head snaps sideways, one way and then the other, as if slapped.
+  static const slap = Move('slap', 'Slap', '💢', 110, 1, [
+    Pose(head: 38, lean: 7, bob: 1),
+    Pose(head: -22, lean: -3),
+    Pose(head: 14, lean: 2),
+    Pose(head: -6, lA: 20, rA: 20, bob: 1),
+    Pose(lA: 20, rA: 20),
+    Pose(),
+  ], mirrorSecond: false);
+
   static const _dabL = Pose(
     lA: 112,
     lE: 118,
@@ -410,6 +443,34 @@ class DuoController extends ChangeNotifier {
   void react(int who) {
     reactWho = who;
     reactMs = now();
+  }
+
+  /// How soon after one touch gesture (jump, flop, slap) the next one is accepted. Without it,
+  /// poking the character over and over would restart the animation every frame.
+  static const gestureCooldownMs = 700;
+  int _lastGestureMs = -gestureCooldownMs;
+  int _angryFrom = 0, _angryUntil = 0;
+
+  /// Plays a touch gesture, cutting short whatever dance or move was playing (the character then
+  /// goes back to standing still when it is over). Ignored, returning false, during the cool-down
+  /// after the previous gesture. [at] is the time in milliseconds (for tests).
+  bool gesture(Move m, {bool angry = false, int? at}) {
+    final t = at ?? now();
+    if (t - _lastGestureMs < gestureCooldownMs) return false;
+    _lastGestureMs = t;
+    perform(m);
+    if (angry) {
+      _angryFrom = t;
+      _angryUntil = t + 2400;
+    }
+    return true;
+  }
+
+  /// 0..1: how cross the character looks right now. It rises at once and fades away at the end.
+  double angerAt(int t) {
+    final left = _angryUntil - t;
+    if (left <= 0) return 0;
+    return min((left / 600).clamp(0.0, 1.0), ((t - _angryFrom) / 120).clamp(0.0, 1.0));
   }
 
   /// The pose character [who] (0 = left, 1 = right) should strike at time [now]. [spec] says where
@@ -903,44 +964,6 @@ class _VoiceBadge extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Round badge that shows the first skill a friend can teach and opens the list of skills.
-class _SkillBadge extends StatelessWidget {
-  final String emoji, name;
-  final VoidCallback onTap;
-  const _SkillBadge(this.emoji, this.name, this.onTap);
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: '$name can teach',
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 38,
-          height: 38,
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: const Color(0xFF0E6B5E), width: 2.5),
-            gradient: const RadialGradient(
-              center: Alignment(-0.3, -0.5),
-              colors: [Color(0xFF7FF0DC), Color(0xFF1FBFA6)],
-            ),
-            boxShadow: const [
-              BoxShadow(
-                color: Color(0x59000000),
-                blurRadius: 5,
-                offset: Offset(0, 3),
-              ),
-            ],
-          ),
-          child: Text(emoji, style: const TextStyle(fontSize: 18)),
         ),
       ),
     );

@@ -74,6 +74,7 @@ class Voice extends ChangeNotifier {
     _tts.setCompletionHandler(finished);
     _tts.setCancelHandler(finished);
     _tts.setErrorHandler((message) {
+      if (kDebugMode) debugPrint('TTS error: $message');
       lastError = '$message';
       final bad = _usedVoice;
       if (bad != null && _retriedId != _id) {
@@ -87,6 +88,8 @@ class Voice extends ChangeNotifier {
         return;
       }
       silent = true;
+      // the engine itself is unhappy: choose one again before the next line
+      _engineChecked = false;
       finished();
     });
     _tts.setProgressHandler((text, start, end, word) {
@@ -115,6 +118,13 @@ class Voice extends ChangeNotifier {
     );
   }
 
+  /// The last sentence that was said (for the "say it again" button), and its language.
+  String _lastLine = '', _lastLineLang = 'en';
+  String get lastLine => _lastLine;
+
+  /// Says the last sentence once more. Does nothing before anything has been said.
+  Future<void> replay() => _lastLine.isEmpty ? Future.value() : say(_lastLine, lang: _lastLineLang);
+
   bool _engineChecked = false;
 
   /// True when the phone was asked to speak but never started (no working speech engine or voice).
@@ -127,11 +137,12 @@ class Voice extends ChangeNotifier {
   /// (Google's if present) ourselves.
   Future<void> _ensureEngine() async {
     if (_engineChecked) return;
-    _engineChecked = true;
     if (kDebugMode) unawaited(_report());
     try {
       final raw = await _lim(_tts.getEngines);
       final engines = raw is List ? [for (final e in raw) '$e'] : <String>[];
+      // Nothing listed yet is not remembered: the engine may still be starting up, and latching
+      // "checked" here would leave the app silent for the rest of the run.
       if (engines.isEmpty) return;
       final def = await _lim(_tts.getDefaultEngine);
       final current = def == null ? '' : '$def';
@@ -144,7 +155,13 @@ class Voice extends ChangeNotifier {
                 : engines.first,
           ),
         );
+        // Choosing an engine builds a fresh one behind the scenes. Words sent to it before it has
+        // finished starting are dropped without a sound, which is the very silence this guards
+        // against, so give it a moment and forget the voices the old engine listed.
+        await Future.delayed(const Duration(milliseconds: 500));
+        _offlineCache.clear();
       }
+      _engineChecked = true;
     } catch (_) {}
   }
 
@@ -198,15 +215,13 @@ class Voice extends ChangeNotifier {
   Future<void> _speakPlain() async {
     try {
       await _tts.setLanguage(_lastTag);
-      // only a voice stored on the phone: never one that needs the internet
+      // prefer a voice stored on the phone: never one that needs the internet. When the phone
+      // lists none, the engine's own default still speaks, so it is worth asking anyway.
       final voices = await _offlineVoices(_lastLang, _lastTag);
-      if (voices.isEmpty) {
-        missing = _lastLang;
-        _fakeTalk(_lastText);
-        return;
+      if (voices.isNotEmpty) {
+        _usedVoice = voices.first['name'];
+        await _tts.setVoice(voices.first);
       }
-      _usedVoice = voices.first['name'];
-      await _tts.setVoice(voices.first);
       await _tts.setPitch(_lastPitch);
       await _tts.setSpeechRate(_lastRate);
       await _tts.speak(_lastText);
@@ -254,6 +269,9 @@ class Voice extends ChangeNotifier {
         }
       }
     } catch (_) {}
+    // Nothing found is not remembered: a phone that lists no voices now (the engine is still
+    // waking up, or a voice is installed later) would otherwise stay silent for good.
+    if (found.isEmpty) return found;
     // the exact locale first (en-US before en-GB), then by name
     final want = tag.toLowerCase().replaceAll('_', '-');
     found.sort((a, b) {
@@ -274,6 +292,7 @@ class Voice extends ChangeNotifier {
     String text,
     List<VoiceStyle> styles, {
     String? caption,
+    String lang = 'en',
   }) async {
     final chain = ++_chain;
     final parts = text
@@ -290,6 +309,7 @@ class Voice extends ChangeNotifier {
       last = s;
       await _say(
         part,
+        lang: lang,
         caption: caption ?? text,
         pitch: s.pitch,
         rate: s.rate,
@@ -317,9 +337,13 @@ class Voice extends ChangeNotifier {
     double rate = 0.95,
     int? engine,
   }) async {
+    if (_suspended) return;
+    if (kDebugMode) debugPrint('TTS say [$lang]: "$text"');
     final my = ++_id;
     bubble = caption ?? text;
     currentText = text;
+    _lastLine = text;
+    _lastLineLang = lang;
     range = null;
     missing = null;
     notifyListeners();
@@ -355,16 +379,14 @@ class Voice extends ChangeNotifier {
       // (The mixed character voices choose among them by number.)
       final voices = await _offlineVoices(lang, tag);
       if (my != _id) return;
-      if (voices.isEmpty) {
-        missing = lang;
-        _fakeTalk(text);
-        return;
+      // No voice in the list is not the same as no voice at all: plenty of phones answer getVoices
+      // with nothing useful and still speak perfectly with the engine's own default. Giving up
+      // here is what made the guide mime the words in silence.
+      if (voices.isNotEmpty) {
+        final v = engine != null ? voices[engine % voices.length] : voices.first;
+        await _lim(_tts.setVoice(v));
+        _usedVoice = v['name'];
       }
-      final v = (engine != null && lang == 'en')
-          ? voices[engine % voices.length]
-          : voices.first;
-      await _lim(_tts.setVoice(v));
-      _usedVoice = v['name'];
       final usedPitch = pitch ?? (lang == 'en' ? game.pitch : 1.1);
       final usedRate = (rate * 0.5).clamp(0.1, 1.0);
       await _lim(_tts.setPitch(usedPitch));
@@ -380,6 +402,9 @@ class Voice extends ChangeNotifier {
       Timer(const Duration(seconds: 6), () {
         if (_lastStartMs < askedAt && !silent && my == _id) {
           silent = true;
+          // nothing came out: pick the engine again before the next line, in case the one in use
+          // never started properly
+          _engineChecked = false;
           notifyListeners();
         }
       });
@@ -422,15 +447,84 @@ class Voice extends ChangeNotifier {
       engine: engine,
     );
     var waited = 0;
-    while (!speaking && waited < 1500) {
+    while (!speaking && waited < 1500 && !_suspended) {
       await Future.delayed(const Duration(milliseconds: 100));
       waited += 100;
     }
     waited = 0;
-    while (speaking && waited < 40000) {
+    while (speaking && waited < 40000 && !_suspended) {
       await Future.delayed(const Duration(milliseconds: 150));
       waited += 150;
     }
+  }
+
+  /// The long text being read aloud by [readLong] (null when nothing is), and where in it the
+  /// piece being spoken now begins, so a screen can light up the word that is being said.
+  String? readingText;
+  int readOffset = 0;
+
+  /// Reads a long text (a story) in short pieces of a few sentences, one after the other. Phones'
+  /// speech engines cut off or stumble on very long texts, and a short piece is always clear. The
+  /// voice is always the phone's first English voice at a normal pace, so every story sounds the
+  /// same. Ends when the last piece is finished, or at once when [stop] is called.
+  Future<void> readLong(String text, {String? caption, double pitch = 1.0, double rate = 0.9}) async {
+    final chain = ++_chain;
+    readingText = text;
+    notifyListeners();
+    for (final (start, part) in _pieces(text)) {
+      if (chain != _chain) return;
+      readOffset = start;
+      await _say(part, caption: caption ?? text, pitch: pitch, rate: rate);
+      final mine = _id;
+      var waited = 0;
+      while (!speaking && waited < 1500 && mine == _id && !_suspended) {
+        await Future.delayed(const Duration(milliseconds: 100));
+        waited += 100;
+      }
+      waited = 0;
+      while (speaking && waited < 40000 && mine == _id && !_suspended) {
+        await Future.delayed(const Duration(milliseconds: 150));
+        waited += 150;
+      }
+      if (chain == _chain) await Future.delayed(const Duration(milliseconds: 250));
+    }
+    if (chain == _chain) {
+      readingText = null;
+      notifyListeners();
+    }
+  }
+
+  /// Cuts [text] after the sentence that takes a piece past [target] characters. Each piece is an
+  /// exact part of the text, with the position where it starts.
+  static List<(int, String)> _pieces(String text, {int target = 180}) {
+    final out = <(int, String)>[];
+    var start = 0;
+    for (final m in RegExp('[^.!?]*[.!?]+[”’"\')]*\\s*').allMatches(text)) {
+      if (m.end - start >= target) {
+        out.add((start, text.substring(start, m.end).trimRight()));
+        start = m.end;
+      }
+    }
+    if (start < text.length && text.substring(start).trim().isNotEmpty) {
+      out.add((start, text.substring(start).trimRight()));
+    }
+    return out;
+  }
+
+  /// Splits a text the way [readLong] does (exposed for tests).
+  @visibleForTesting
+  static List<(int, String)> piecesOf(String text, {int target = 180}) => _pieces(text, target: target);
+
+  /// Moves the guide's mouth while a sound that is not the speech engine plays (the 🎤 echo of
+  /// the child's own recorded voice), without saying anything.
+  void lipSync(bool on) {
+    if (on) {
+      _fake?.cancel();
+      _guard?.cancel();
+    }
+    speaking = on;
+    if (!on) range = null;
+    notifyListeners();
   }
 
   void _fakeTalk(String text) {
@@ -446,10 +540,27 @@ class Voice extends ChangeNotifier {
     );
   }
 
+  /// True while the app is out of sight (minimized, screen locked). Nothing may start speaking
+  /// then, even a line that a running routine (a song, a story) tries to say next.
+  bool _suspended = false;
+  bool get suspended => _suspended;
+
+  /// The app left the screen: silence everything now and refuse new speech until [resume].
+  Future<void> suspend() {
+    _suspended = true;
+    return stop();
+  }
+
+  /// The app is back in front: speaking is allowed again (nothing old is replayed).
+  void resume() => _suspended = false;
+
   Future<void> stop() async {
     _id++;
     _chain++;
     _fake?.cancel();
+    _guard?.cancel();
+    _hide?.cancel();
+    readingText = null;
     speaking = false;
     range = null;
     notifyListeners();
@@ -495,8 +606,8 @@ class Ear extends ChangeNotifier {
         if (s == 'done' || s == 'notListening') {
           listening = false;
           rms = 0;
-          notifyListeners();
         }
+        notifyListeners();
       },
     );
     _inited = true;
@@ -509,25 +620,6 @@ class Ear extends ChangeNotifier {
 
   /// When the current listening started (to notice a recognizer that got stuck).
   int listeningSince = 0;
-
-  /// The phone's own speech language, like 'fr_FR', when the recognizer on this phone really
-  /// supports it (otherwise null, and the caller falls back to English).
-  Future<String?> systemLocaleId() async {
-    try {
-      if (!await init()) return null;
-      final sys = (await _stt.systemLocale())?.localeId;
-      if (sys == null || sys.isEmpty) return null;
-      final supported = [for (final l in await _stt.locales()) l.localeId];
-      // some phones list ids as fr-FR and others as fr_FR
-      final norm = sys.replaceAll('-', '_');
-      for (final l in supported) {
-        if (l.replaceAll('-', '_') == norm) return l;
-      }
-      return null;
-    } catch (_) {
-      return null;
-    }
-  }
 
   Future<void> start(
     String localeId,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/material.dart';
 import 'package:sensors_plus/sensors_plus.dart';
 
@@ -12,14 +13,15 @@ import 'duo.dart';
 import 'extra.dart';
 import 'friend_screens.dart';
 import 'friends.dart';
+import 'fun_data.dart';
 import 'ambient.dart';
 import 'dances.dart';
 import 'camera_source.dart' show ExpressionSource;
 import 'expression.dart' show ExprMood, Expression;
-import 'funny_echo.dart';
 import 'paint_screen.dart';
 import 'voices.dart';
 import 'solo_stage.dart';
+import 'talk_back.dart';
 import 'game_state.dart';
 import 'games.dart';
 import 'echo.dart';
@@ -86,7 +88,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   AppCtx get app => widget.app;
   final Random _rnd = Random();
   final DuoController duo = DuoController();
-  final FunnyEcho _funny = FunnyEcho();
 
   /// The camera, quietly watching your face in the background, and a note of when it last spoke.
   late final AmbientSense _sense = AmbientSense(
@@ -98,12 +99,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   Mood? moodOverride;
   int reactKey = 0, petCount = 0, _token = 0;
-  bool voiceMode = false;
-  String lastHeard = '';
-  int _lastLoud = 0, _lastShake = 0;
-  bool _wasLoud = false;
+  int _lastShake = 0;
 
-  Timer? _overrideTimer, _tickTimer, _idleTimer, _listenTimer;
+  Timer? _overrideTimer, _tickTimer, _idleTimer;
   StreamSubscription<AccelerometerEvent>? _accel;
 
   @override
@@ -122,7 +120,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       }
     });
     _scheduleIdle();
-    app.ear.addListener(_onEar);
+    _talk.addListener(_onTalk);
     try {
       _accel = accelerometerEventStream().listen((e) {
         final g = sqrt(e.x * e.x + e.y * e.y + e.z * e.z);
@@ -142,11 +140,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     app.game.removeListener(_syncSenses);
     _sense.dispose();
     _stopVoiceMode();
-    app.ear.removeListener(_onEar);
+    _talk.removeListener(_onTalk);
+    _talk.dispose();
     _overrideTimer?.cancel();
     _tickTimer?.cancel();
     _idleTimer?.cancel();
-    _listenTimer?.cancel();
     _accel?.cancel();
     duo.dispose();
     super.dispose();
@@ -213,45 +211,95 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   // ---------------- performances ----------------
 
-  void _tellJoke() => _perform((alive) async {
-    final j = Content.pick(kJokes);
-    _react(Mood.think, 20000);
-    await app.voice.sayWait(j[0]);
-    if (!alive()) return;
-    await _wait(900);
-    if (!alive()) return;
-    _react(Mood.happy, 5000);
-    await app.voice.sayWait(j[1], pitch: 1.8);
-    if (!alive()) return;
-    app.voice.say('Hehehe! Get it?', pitch: 1.9);
-  });
+  /// Says one line of a routine in the chosen guide's own voices (Mimo's voice before a guide).
+  Future<void> _line(String text, {double? pitch, double rate = 0.95}) {
+    final id = app.game.mainFriend;
+    if (id == null) return app.voice.sayWait(text, pitch: pitch, rate: rate);
+    return app.voice.sayStyled(text, VoiceStyles.resolve(app.game.voicesFor(id)));
+  }
 
-  void _tellRiddle() => _perform((alive) async {
-    final r = Content.pick(kRiddles);
-    _react(Mood.think, 30000);
-    await app.voice.sayWait('Here is a riddle. ${r[0]}');
-    if (!alive()) return;
-    await _wait(6000);
-    if (!alive()) return;
-    _react(Mood.happy, 4000);
-    app.voice.say('The answer is: ${r[1]}!');
-  });
-
-  void _sing() => _perform((alive) async {
-    final entry = Content.songs.entries.elementAt(
-      _rnd.nextInt(Content.songs.length),
-    );
-    _react(Mood.dance, 120000);
-    await app.voice.sayWait("Let's sing the ${entry.key}!", pitch: 1.5);
-    for (final line in entry.value) {
-      if (!alive()) return;
-      await app.voice.sayWait(line, pitch: 1.7, rate: 0.7);
-    }
-    if (!alive()) return;
+  /// A laugh: the little hop of the guide, or Mimo's happy face.
+  void _laugh() {
     _react(Mood.happy, 3000);
-    app.voice.say('Yay! That was fun!', pitch: 1.8);
-    app.game.touch(joyAdd: 10, smartsAdd: 3);
+    if (app.game.mainFriend != null) duo.react(0);
+  }
+
+  /// Tells a joke the way a person would: no announcement, it just starts. Which joke comes from
+  /// the child's age band and is never repeated until the pool has been used up.
+  void _tellJoke() => _perform((alive) async {
+    final band = app.game.ageBand;
+    final pool = FunPools.jokes(band);
+    final j = pool[app.game.pickFresh('joke$band', pool.length, _rnd)];
+    _react(Mood.think, 20000);
+    await _line('${Content.pick(FunPools.jokeOpeners)} ${j[0]}');
+    if (!alive()) return;
+    await _wait(1200);
+    if (!alive()) return;
+    _laugh();
+    await _line(j[1], pitch: 1.8);
+    if (!alive()) return;
+    await _wait(300);
+    if (!alive()) return;
+    _laugh();
+    await _line(Content.pick(['Hehehe!', 'Ha ha ha, get it?', 'Hee hee, that one gets me every time!']), pitch: 1.9);
   });
+
+  /// Asks a riddle, waits quietly so the child can guess, then gives the answer with a laugh.
+  void _tellRiddle() => _perform((alive) async {
+    final band = app.game.ageBand;
+    final pool = FunPools.riddles(band);
+    final r = pool[app.game.pickFresh('riddle$band', pool.length, _rnd)];
+    _react(Mood.think, 60000);
+    await _line('${Content.pick(FunPools.riddleOpeners)} ${r[0]}');
+    if (!alive()) return;
+    await _wait(FunPools.guessSeconds[band] * 1000);
+    if (!alive()) return;
+    _laugh();
+    final answer = r[1].replaceAll(RegExp(r'[!.]+$'), '');
+    await _line('Did you get it? It is... $answer!', pitch: 1.8);
+    if (!alive()) return;
+    _laugh();
+    await _line(Content.pick(['Hehehe!', 'Ha ha, tricky, right?']), pitch: 1.9);
+  });
+
+  /// True while a song is being sung, so a touch can stop it.
+  bool _singing = false;
+
+  /// Starts singing straight away, dancing between lines. A tap stops it.
+  void _sing() => _perform((alive) async {
+    final band = app.game.ageBand;
+    final pool = FunPools.songs(band);
+    final song = pool[app.game.pickFresh('song$band', pool.length, _rnd)];
+    final id = app.game.mainFriend;
+    _singing = true;
+    try {
+      _react(Mood.dance, 120000);
+      for (final line in song.lines) {
+        if (!alive()) return;
+        if (id != null) duo.perform(Dances.pick(id, _rnd));
+        await _line(line, pitch: 1.7, rate: 0.7);
+      }
+      if (!alive()) return;
+      _laugh();
+      app.game.touch(joyAdd: 10, smartsAdd: 3);
+      await _line('Yay! That was fun!', pitch: 1.8);
+    } finally {
+      _singing = false;
+    }
+  });
+
+  /// The guide on stage was touched: whatever routine is running ends. Returns true when that was
+  /// a song, so the tap only stops the singing and the guide does not start chatting over it.
+  bool _touchStage() {
+    final was = _singing;
+    _cancelRoutine();
+    if (was) {
+      _singing = false;
+      app.voice.stop();
+      if (mounted) setState(() => moodOverride = null);
+    }
+    return was;
+  }
 
   void _dance() => _perform((alive) async {
     _react(Mood.dance, 6000);
@@ -272,10 +320,33 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   void _shake() {
-    if (app.game.sleeping) return;
+    // (holding the phone up to talk can shake it; with the 🎤 on the guide only repeats words)
+    if (app.game.sleeping || micOn) return;
     _cancelRoutine();
     _react(Mood.dizzy, 3500);
     app.voice.say('Whoa! Everything is spinning!', pitch: 1.9);
+  }
+
+  /// Swipe up: Mimo jumps (the cat animates itself; this adds the voice).
+  void _onJump() {
+    if (app.game.sleeping) return;
+    _cancelRoutine();
+    app.voice.say(jumpLines[_rnd.nextInt(jumpLines.length)], pitch: 1.9, rate: 0.9);
+  }
+
+  /// Swipe down: Mimo flops on the ground.
+  void _onFlop() {
+    if (app.game.sleeping) return;
+    _cancelRoutine();
+    app.voice.say(flopLines[_rnd.nextInt(flopLines.length)], pitch: 1.5, rate: 0.85);
+  }
+
+  /// A tap on the face: Mimo is cross, as if slapped, and says "hmph".
+  void _onFaceTap() {
+    if (app.game.sleeping) return;
+    _cancelRoutine();
+    _react(Mood.angry, 2400);
+    app.voice.say('Hmph!', pitch: 0.7, rate: 0.7);
   }
 
   /// A quick swipe across the face: he is hurt and stays sad until he is fed.
@@ -314,32 +385,30 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _resumeSenses();
   }
 
-  void _openTarget(String t) {
-    final screen = switch (t) {
-      'math' => QuizScreen(app, Subject.math),
-      'science' => QuizScreen(app, Subject.science),
-      'language' => QuizScreen(app, Subject.language),
-      'counting' => QuizScreen(app, Subject.counting),
-      'clock' => QuizScreen(app, Subject.clock),
-      'spelling' => SpellingScreen(app),
-      'memory' => MemoryScreen(app),
-      'echo' => EchoScreen(app),
-      'shop' => ShopScreen(app),
-      'trophies' => TrophiesScreen(app),
-      _ => StoryScreen(app),
-    };
-    _open(screen);
-  }
-
   // ---------------- voice mode ----------------
 
   /// Ends the microphone session (the 🎤 button goes back to off). The microphone is only ever on
   /// during one of these sessions, which starts when the button is tapped.
   void _stopVoiceMode() {
-    voiceMode = false;
     micOn = false;
-    _listenTimer?.cancel();
-    app.ear.stop();
+    if (_talk.on) unawaited(_talk.stop());
+  }
+
+  /// The 🎤 echo: records the child and plays the same sound back in the guide's voice. No words
+  /// are recognised, so it works in any language without a speech pack.
+  late final TalkBack _talk = TalkBack(busy: () => app.voice.speaking && !_lipSyncing);
+
+  /// True while the guide's mouth is moving to a talk-back playback (not real speech).
+  bool _lipSyncing = false;
+
+  void _onTalk() {
+    if (!mounted) return;
+    final playing = _talk.state == TalkState.playing;
+    if (playing != _lipSyncing) {
+      _lipSyncing = playing;
+      app.voice.lipSync(playing);
+    }
+    setState(() {});
   }
 
   // ---------------- camera and microphone in the background ----------------
@@ -424,29 +493,43 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     if (!await _askConsent() || !mounted) return;
     _stopVoiceMode(); // a clean start
-    setState(() => micOn = true);
-    await _startVoiceMode();
+    // (the permission question comes first, on its own: it briefly sends the app to the background)
+    final allowed = await _talk.allowed();
     if (!mounted) return;
-    if (!voiceMode) {
-      final why = app.ear.error.isEmpty
-          ? 'Please allow the microphone.'
-          : app.ear.error;
-      setState(() => micOn = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(why)));
-    } else {
-      final guide = Friends.byId(app.game.mainFriend ?? 'owl');
-      app.voice.sayStyled(
-        'Repeat this word: ${kVocab.first.en}! Say it and I will repeat it in my funny voice.',
-        VoiceStyles.resolve(app.game.voicesFor(guide.id)),
-      );
+    if (!allowed) {
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+        content: Text('Please allow the microphone (Settings → Apps → Mimo Learns → Permissions).'),
+      ));
+      return;
     }
+    app.voice.stop(); // the guide must not be heard and repeated
+    final g = app.game;
+    if (g.sleeping) g.setSleeping(false); // wakes up quietly, without a "good morning"
+    final guide = Friends.byId(g.mainFriend ?? 'owl');
+    setState(() => micOn = true);
+    _talk.onPlay = (_) {
+      if (!mounted) return;
+      app.game.echoUsed();
+      _react(Mood.happy, 3000);
+    };
+    final ok = await _talk.start(VoiceStyles.resolve(g.voicesFor(guide.id)));
+    if (!mounted) return;
+    if (!ok || !micOn) {
+      if (_talk.on) unawaited(_talk.stop());
+      setState(() => micOn = false);
+      if (!ok) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_talk.error)));
+      }
+    }
+    // (nothing is said when the 🎤 goes on: the guide only ever repeats the child's own voice, and
+    // speaking now would be recorded and played back)
   }
 
   /// Reacts when a grown-up flips the switch in the Parent Zone.
   void _syncSenses() {
     if (!mounted) return;
     if (app.game.senseConsent != true &&
-        (_sense.running || mirrorOn || micOn || voiceMode)) {
+        (_sense.running || mirrorOn || micOn)) {
       _stopVoiceMode();
       mirrorOn = false;
       unawaited(_sense.pause());
@@ -463,6 +546,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         state == AppLifecycleState.hidden) {
       // the camera and microphone never keep going while the app is out of sight
       _paused = true;
+      _cancelRoutine(); // a song or joke in progress must not go on with its next line
       _stopVoiceMode();
       unawaited(_sense.pause());
     }
@@ -473,8 +557,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final now = DateTime.now().millisecondsSinceEpoch;
     if (now - _lastMoodSpeechMs < 8000 ||
         app.voice.speaking ||
-        // never talk over the child while the microphone is catching their words
-        (micOn && app.ear.listening) ||
+        // while the 🎤 is on the guide says nothing but the child's own words
+        micOn ||
         app.game.sleeping) {
       return;
     }
@@ -511,170 +595,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     );
   }
 
-  /// Starts one listening session (only called by the 🎤 button). The recognizer is opened once
-  /// and closed at the end, so the phone's "microphone on / off" sound plays once per tap, not
-  /// over and over.
-  Future<void> _startVoiceMode() async {
-    if (voiceMode) return;
-    bool ok;
-    try {
-      ok = await app.ear.init();
-    } catch (_) {
-      return; // no speech recognition on this phone: stay quiet
-    }
-    if (!ok || !mounted || _paused) return; // no microphone: stay quiet
-    // listen in the phone's own language (French, Arabic, English...), and repeat in it too
-    final sys = await app.ear.systemLocaleId();
-    if (!mounted) return;
-    _micLocale = (sys == null || sys.isEmpty) ? 'en_US' : sys;
-    final code = _micLocale.split(RegExp('[_-]')).first.toLowerCase();
-    _micLang = Content.ttsLocales.containsKey(code) ? code : 'en';
-    setState(() => voiceMode = true);
-    _listenTimer?.cancel();
-    unawaited(app.ear.start(_micLocale, _hear));
-  }
-
-  bool _relistenPending = false;
-
-  /// While the 🎤 is on, listening starts again after every sentence (and after silence), but
-  /// never while the guide is talking, so it does not hear itself.
-  void _relisten() {
-    if (_relistenPending) return;
-    _relistenPending = true;
-    Future.delayed(const Duration(milliseconds: 700), () {
-      _relistenPending = false;
-      if (!mounted || !micOn || !voiceMode || _paused) return;
-      if (app.voice.speaking || app.ear.listening) {
-        _relisten();
-        return;
-      }
-      app.ear.error = '';
-      unawaited(app.ear.start(_micLocale, _hear));
-    });
-  }
-
-  /// The language the microphone listens in, and the matching language to repeat in.
-  String _micLocale = 'en_US', _micLang = 'en';
-
-  void _onEar() {
-    final ear = app.ear;
-    // permission lost or recognizer gone: leave voice mode
-    if (voiceMode &&
-        (ear.error.contains('allow the microphone') ||
-            ear.error.contains('not available'))) {
-      setState(_stopVoiceMode);
-    }
-    // The recognizer finished without hearing any words (silence, or an error): the session ends
-    // and the button goes back to off. (A moment's wait lets a result that is just arriving through.)
-    if (voiceMode && micOn && !ear.listening && ear.listeningSince > 0) {
-      if (ear.error.contains('offline speech pack')) {
-        setState(_stopVoiceMode); // retrying cannot help
-      } else {
-        _relisten();
-      }
-    }
-    // Reacting to loud sounds: only with a face. Saying "Whoa, that's loud!" here would talk over
-    // the child in the middle of a sentence, and the phone then drops what it was hearing.
-    final loud = ear.rms > 0.88;
-    if (loud && !_wasLoud && voiceMode && !app.voice.speaking) {
-      final now = DateTime.now().millisecondsSinceEpoch;
-      if (now - _lastLoud > 9000) {
-        _lastLoud = now;
-        _react(Mood.dizzy, 1800);
-      }
-    }
-    _wasLoud = loud;
-  }
-
-  /// Called with whatever the child said.
-  void _hear(String text) {
-    if (!mounted) return;
-    setState(() => lastHeard = text);
-    final g = app.game;
-    g.echoUsed();
-    if (g.sleeping) {
-      _wake();
-      return;
-    }
-    if (micOn) {
-      // microphone button on: repeat what was heard in a funny voice, then the microphone is off
-      _react(Mood.happy, 4000);
-      _funny
-          .say(app.voice, text.trim(), alive: () => mounted, lang: _micLang)
-          .whenComplete(_relisten); // keep listening until the 🎤 is tapped off
-      return;
-    }
-    final c = Commands.parse(text);
-    switch (c.type) {
-      case CmdType.joke:
-        _tellJoke();
-      case CmdType.riddle:
-        _tellRiddle();
-      case CmdType.sing:
-        _sing();
-      case CmdType.dance:
-        _dance();
-      case CmdType.sleep:
-        _goToSleep();
-      case CmdType.wave:
-        _react(Mood.wave, 3000);
-        app.voice.say("Hello! I'm ${g.name}. Nice to hear you!", pitch: 1.7);
-      case CmdType.howAreYou:
-        _react(g.food < 30 || g.joy < 30 ? Mood.sad : Mood.happy);
-        app.voice.say(
-          g.food < 30
-              ? "I'm hungry! Answer some math questions to feed me."
-              : g.energy < 25
-              ? "I'm so sleepy. Maybe it's time for bed?"
-              : g.joy < 30
-              ? "I'm a little bored. Let's play a game!"
-              : "I'm purr-fect! Thank you for asking.",
-        );
-      case CmdType.name:
-        _react(Mood.happy);
-        app.voice.say(
-          "My name is ${g.name}! I'm your teacher cat. What's your name?",
-        );
-      case CmdType.fact:
-        _react(Mood.think, 6000);
-        app.voice.say(Content.pick(kFacts));
-      case CmdType.help:
-        app.voice.say(Commands.helpText);
-      case CmdType.story:
-        _openTarget('story');
-      case CmdType.open:
-        app.voice.say("Okay, let's go!");
-        _openTarget(c.text);
-      case CmdType.spell:
-        _perform((alive) async {
-          _react(Mood.think, 15000);
-          final letters = c.text.toUpperCase().split('').join(', ');
-          await app.voice.sayWait(
-            '${c.text} is spelled: $letters.',
-            rate: 0.75,
-          );
-          if (!alive()) return;
-          _react(Mood.happy, 3000);
-          app.voice.say('${c.text}! Did you get it?');
-        });
-      case CmdType.reply:
-        _perform((alive) async {
-          _react(Mood.happy, 8000);
-          if (c.intro.isNotEmpty) {
-            await app.voice.sayWait(c.intro);
-            if (!alive()) return;
-            app.voice.say(c.text, lang: c.lang);
-          } else {
-            app.voice.say(c.text);
-          }
-        });
-      case CmdType.say:
-        // Classic talking-pet behavior: repeat what the child said, in a different funny voice
-        // every time (squeaky, giant, robot, opera, baby...).
-        _react(Mood.happy, 4000);
-        _funny.say(app.voice, c.text, alive: () => mounted);
-    }
-  }
 
   // ---------------- idle behaviour ----------------
 
@@ -684,6 +604,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final g = app.game;
       // a chosen guide stays quiet until it is tapped
       if (g.mainFriend == null &&
+          !micOn &&
           !g.sleeping &&
           moodOverride == null &&
           !app.voice.speaking &&
@@ -821,14 +742,17 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final baseMood = g.sleeping
           ? Mood.sleep
           : ((g.hurt || g.food < 25 || g.joy < 20) ? Mood.sad : Mood.normal);
+      final listening = _talk.state == TalkState.waiting || _talk.state == TalkState.hearing;
       final mood =
           moodOverride ??
-          ((ear.listening && !g.sleeping) ? Mood.listen : baseMood);
+          (((ear.listening || listening) && !g.sleeping) ? Mood.listen : baseMood);
 
-      // the microphone works silently; only what it understood is shown
-      final heard = voiceMode && lastHeard.isNotEmpty
-          ? '🎙️ You said: “$lastHeard”'
-          : '';
+      // the 🎤 works silently; a short note says what it is doing
+      final heard = switch (_talk.state) {
+        TalkState.waiting => '🎙️ Say something!',
+        TalkState.hearing => '🎙️ Listening...',
+        _ => '',
+      };
       final said = app.voice.bubble;
 
       return Scaffold(
@@ -853,6 +777,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                             Friends.byId(g.mainFriend!),
                             duo,
                             expression: _sense.expression,
+                            onTouch: _touchStage,
                           )
                         else ...[
                           // Before a guide is chosen: Ollie and Pip, with Mimo as the little pet in front.
@@ -872,13 +797,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                   app,
                                   moodOverride ?? _faceMood(face) ?? mood,
                                   reactKey: reactKey,
-                                  earLevel: ear.rms,
+                                  earLevel: micOn ? _talk.level : ear.rms,
                                   onTap: _onTap,
                                   onDoubleTap: _onDoubleTap,
                                   onLongPress: _onLongPress,
                                   onPet: _onPet,
                                   onShake: _shake,
                                   onSlap: _onSlap,
+                                  onJump: _onJump,
+                                  onFlop: _onFlop,
+                                  onFaceTap: _onFaceTap,
                                 ),
                               ),
                             ),
@@ -915,6 +843,28 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                             blurRadius: 4,
                                           ),
                                         ],
+                                      ),
+                                    ),
+                                  ),
+                                // (debug builds) what the microphone and the voice are doing, since
+                                // some phones hide every log line
+                                if (kDebugMode && micOn)
+                                  Padding(
+                                    padding: const EdgeInsets.only(bottom: 4),
+                                    child: Text(
+                                      '🐞 mic ${_talk.state.name} · level ${(_talk.level * 100).round()}% · '
+                                      'voice ${app.voice.speaking ? 'speaking' : 'quiet'}'
+                                      '${app.voice.silent ? ' · SILENT' : ''}'
+                                      '${app.voice.missing != null ? ' · no ${app.voice.missing} voice' : ''}'
+                                      '${app.voice.lastError.isEmpty ? '' : ' · tts error ${app.voice.lastError}'}'
+                                      '${_talk.error.isEmpty ? '' : '\n${_talk.error}'}',
+                                      key: const ValueKey('mic-debug'),
+                                      textAlign: TextAlign.center,
+                                      style: const TextStyle(
+                                        color: Colors.yellowAccent,
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        shadows: [Shadow(color: Color(0xFF000000), blurRadius: 3)],
                                       ),
                                     ),
                                   ),
@@ -1043,7 +993,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               children: [
                 Align(
                   alignment: Alignment.centerLeft,
-                  child: CoinPill(g.coins, () => _open(ShopScreen(app))),
+                  // coins and XP side by side; on a narrow phone (or once the XP runs into the
+                  // thousands) the pair shrinks to fit instead of running off the edge
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        CoinPill(g.coins, () => _open(ShopScreen(app))),
+                        const SizedBox(width: 6),
+                        _pill('⭐ ${g.xp} XP'),
+                      ],
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 6),
                 MiniStats(g.food, g.energy, g.joy, g.smarts),

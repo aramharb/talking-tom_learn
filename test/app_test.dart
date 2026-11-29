@@ -69,9 +69,13 @@ void main() {
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 600));
     final before = game.coins;
-    // tap the first option button (any option gives feedback)
-    await tester.tap(find.byType(OptionButton).first);
-    await tester.pump(const Duration(milliseconds: 200));
+    // tap options until the question counts as answered (a wrong try only says "try again"; the
+    // explanation comes once it is answered)
+    for (var i = 0; i < 4 && find.textContaining('💡').evaluate().isEmpty; i++) {
+      await tester.ensureVisible(find.byType(OptionButton).at(i));
+      await tester.tap(find.byType(OptionButton).at(i));
+      await tester.pump(const Duration(milliseconds: 200));
+    }
     expect(find.textContaining('💡'), findsOneWidget);
     expect(game.coins >= before, isTrue);
 

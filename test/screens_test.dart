@@ -64,7 +64,7 @@ void main() {
     final before = app.game.coins;
     // (the group is chosen at random, so the word may be short or long: hint until it is solved)
     for (var i = 0; i < 9; i++) {
-      final hint = find.text('💡 Hint (2 🪙)');
+      final hint = find.textContaining('💡 Hint');
       if (hint.evaluate().isEmpty ||
           find.textContaining('Next word').evaluate().isNotEmpty ||
           find.textContaining('Finish').evaluate().isNotEmpty) {

@@ -2,7 +2,10 @@ import 'dart:math';
 
 import 'data.dart';
 import 'group_data.dart';
+import 'math_lesson.dart';
 import 'topic_rounds.dart';
+
+export 'math_lesson.dart';
 
 enum Subject {
   math, science, language, counting, clock, spelling, memory, echo,
@@ -70,6 +73,43 @@ extension SubjectInfo on Subject {
   String get emoji => _info[this]!.$2;
 }
 
+/// A sum the cat can teach with pictures: counting on fingers and objects, a number line and a
+/// clock (see visuals.dart). [op] is '+', '−' or '×'.
+class MathTrick {
+  final int a, b;
+  final String op;
+  const MathTrick._(this.a, this.b, this.op);
+
+  /// The trick for `a op b`, or null when the numbers are too big to draw.
+  static MathTrick? of(int a, int b, String op) {
+    final ok = switch (op) {
+      '+' => a >= 1 && b >= 1 && a + b <= 20,
+      '−' => b >= 1 && b < a && a <= 20,
+      '×' => a >= 2 && b >= 2 && a * b <= 30,
+      _ => false,
+    };
+    return ok ? MathTrick._(a, b, op) : null;
+  }
+
+  /// Reads sums written like "7 + 5".
+  static MathTrick? parse(String text) {
+    final m = RegExp(r'^(\d+) ([+−×]) (\d+)$').firstMatch(text);
+    return m == null ? null : of(int.parse(m[1]!), int.parse(m[3]!), m[2]!);
+  }
+
+  int get result => switch (op) { '+' => a + b, '−' => a - b, _ => a * b };
+
+  /// How many counting steps the picture takes.
+  int get steps => op == '×' ? a : b;
+
+  /// Whether the sum can be shown on a clock face (7 + 5: move 5 hours on from 7 and land on 12).
+  bool get onClock => switch (op) {
+        '+' => a <= 12 && a + b <= 12,
+        '−' => a <= 12 && a - b >= 1,
+        _ => false,
+      };
+}
+
 /// One multiple-choice question. [speak] is read aloud when it appears, [reveal] after answering.
 class Question {
   final String prompt;
@@ -87,7 +127,20 @@ class Question {
   final String flash;
   final int flashSecs;
 
+  /// A picture lesson for a math question, and the time in words for a clock question.
+  final MathTrick? trick;
+  final String timeText;
+
+  /// The step-by-step "Show me how" for a Big Math question (columns, splitting, counting in jumps).
+  final MathLesson? lesson;
+
+  /// Whether the cat (or the owl) can show how this question is solved.
+  bool get canShowHow => trick != null || lesson != null;
+
   const Question({
+    this.trick,
+    this.lesson,
+    this.timeText = '',
     this.flash = '',
     this.flashSecs = 4,
     required this.prompt,
@@ -207,17 +260,22 @@ class Content {
 
   /// The fixed questions of group [group] of subject [s]. Always the same for the same group
   /// (the language topic differs per language).
-  static List<Question> groupRound(Subject s, int group, String lang) => _seeded(s, group, lang, () {
+  static List<Question> groupRound(Subject s, int group, String lang, {int band = 1}) =>
+      _seeded(s, group, lang, band: band, () {
         if (TopicRounds.hasBank(s)) return TopicRounds.group(s, group);
-        return round(s, levelOf(group), lang, n: 6);
+        return round(s, bandLevel(group, band), lang, n: 6);
       });
+
+  /// Difficulty (1 easy, 2 medium) of group [g] for an age band (0 = 4 to 6, 1 = 7 to 9, 2 = 10 to
+  /// 12). It is never hard: the youngest start at the easiest level, the oldest at medium.
+  static int bandLevel(int g, int band) => (levelOf(g) + band - 1).clamp(1, 2);
 
   /// Runs [make] with a random source that is fixed by the group, so the group never changes.
   /// (Only the language topic, the memory cards and Echo depend on the language too.)
-  static T _seeded<T>(Subject s, int group, String lang, T Function() make) {
+  static T _seeded<T>(Subject s, int group, String lang, T Function() make, {int band = 1}) {
     final usesLang = s == Subject.language || s == Subject.memory || s == Subject.echo;
     final langSeed = usesLang ? lang.codeUnits.fold<int>(0, (a, c) => (a * 31 + c) & 0xFFFFF) : 0;
-    final seed = s.index * 7919 + group * 104729 + langSeed;
+    final seed = s.index * 7919 + group * 104729 + langSeed + band * 1299709;
     final oldR = _r, oldT = TopicRounds.rng;
     _r = Random(seed);
     TopicRounds.rng = Random(seed + 1);
@@ -230,12 +288,12 @@ class Content {
   }
 
   /// The six words of spelling group [g]; they get longer as the group number grows.
-  static List<SpellData> spellingGroup(int g) =>
-      _seeded(Subject.spelling, g, '', () => spellingRound(levelOf(g), 6));
+  static List<SpellData> spellingGroup(int g, {int band = 1}) =>
+      _seeded(Subject.spelling, g, '', band: band, () => spellingRound(bandLevel(g, band), 6));
 
   /// The cards of memory group [g] (more pairs as the group number grows).
-  static List<MemoryCard> memoryGroup(int g, String lang) =>
-      _seeded(Subject.memory, g, lang, () => memoryCards(levelOf(g), lang));
+  static List<MemoryCard> memoryGroup(int g, String lang, {int band = 1}) =>
+      _seeded(Subject.memory, g, lang, band: band, () => memoryCards(bandLevel(g, band), lang));
 
   /// The five phrases of Echo group [g]. English has written phrases; for the other languages the
   /// group is five words of the vocabulary said in that language.
@@ -311,6 +369,7 @@ class Content {
           prompt: 'Mimo has $a 🐟 and catches $b more. How many fish now?',
           speak: 'Mimo has $a fish and catches $b more. How many fish now?',
           options: o, answer: i, big: '🐟 $a + 🐟 $b', explain: '$a plus $b equals ${a + b}.',
+          trick: MathTrick.of(a, b, '+'),
         );
       } else {
         final (o, i) = _numberOptions(a - b, 3);
@@ -318,6 +377,7 @@ class Content {
           prompt: 'Mimo has $a 🍪 and eats $b. How many cookies are left?',
           speak: 'Mimo has $a cookies and eats $b. How many cookies are left?',
           options: o, answer: i, big: '🍪 $a − 🍪 $b', explain: '$a minus $b equals ${a - b}.',
+          trick: MathTrick.of(a, b, '−'),
         );
       }
     }
@@ -371,7 +431,31 @@ class Content {
     final spoken = 'What is ${text.replaceAll('+', ' plus ').replaceAll('−', ' minus ').replaceAll('×', ' times ').replaceAll('÷', ' divided by ')}?';
     final spread = d == 1 ? 3 : (d == 2 ? 8 : 15);
     final (o, i) = _numberOptions(ans, spread);
-    return Question(prompt: 'What is $text ?', speak: spoken, options: o, answer: i, explain: '$text equals $ans.');
+    return Question(
+      prompt: 'What is $text ?',
+      speak: spoken,
+      options: o,
+      answer: i,
+      explain: '$text equals $ans.',
+      trick: MathTrick.parse(text),
+    );
+  }
+
+  static const _numberWords = [
+    'zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve',
+  ];
+  static const _minuteWords = {5: 'five', 10: 'ten', 20: 'twenty', 25: 'twenty five'};
+
+  /// A clock time said the way people say it: "a quarter past three", "five to nine".
+  static String timeInWords(int h, int m) {
+    String hour(int x) => _numberWords[(x - 1) % 12 + 1];
+    if (m == 0) return "${hour(h)} o'clock";
+    if (m == 15) return 'a quarter past ${hour(h)}';
+    if (m == 30) return 'half past ${hour(h)}';
+    if (m == 45) return 'a quarter to ${hour(h + 1)}';
+    if (m < 30) return '${_minuteWords[m] ?? m} past ${hour(h)}';
+    final left = 60 - m;
+    return '${_minuteWords[left] ?? left} to ${hour(h + 1)}';
   }
 
   static Question counting(int d) {
@@ -411,21 +495,14 @@ class Content {
       extra++;
     }
     final opts = set.toList()..shuffle(_r);
-    final words = m == 0
-        ? "$h o'clock"
-        : m == 30
-            ? 'half past $h'
-            : m == 15
-                ? 'quarter past $h'
-                : m == 45
-                    ? 'quarter to ${h % 12 + 1}'
-                    : '$h $m';
+    final words = timeInWords(h, m);
     return Question(
       prompt: 'What time does the clock show?',
       speak: 'What time does the clock show?',
       options: opts, answer: opts.indexOf(ans),
-      explain: 'The short hand points to $h and the long hand shows $m minutes. It is $words.',
+      explain: "It's $words. The short hand points to $h and the long hand shows $m minutes.",
       clock: [h, m],
+      timeText: "It's $words",
     );
   }
 

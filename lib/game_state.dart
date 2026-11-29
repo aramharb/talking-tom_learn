@@ -74,6 +74,32 @@ class GameState extends ChangeNotifier {
   /// False until the first-run setup (choose a guide and a language) has been finished.
   bool setupDone;
 
+  /// The translation shown under a story: 'ar' (Arabic), 'fr' (French) or '' (hidden).
+  String storyTrans;
+
+  /// The reminder after a day away: switched on in the Parent Zone, whether the child's grown-up
+  /// has been asked yet, and whether the phone allowed notifications.
+  bool remindersOn, reminderAsked, reminderAllowed;
+
+  /// The child's age in years (4 to 12), or null when it has not been asked yet (older saves).
+  int? age;
+
+  /// 0 = ages 4 to 6, 1 = 7 to 9, 2 = 10 to 12. Without an age the middle band is used.
+  int get ageBand => switch (age) {
+        null => 1,
+        < 7 => 0,
+        < 10 => 1,
+        _ => 2,
+      };
+
+  void setAge(int years) {
+    age = years.clamp(4, 12);
+    // the old Parent Zone difficulty follows the age band
+    difficulty = ageBand + 1;
+    save();
+    notifyListeners();
+  }
+
   /// Whether a grown-up allowed the camera and microphone to work in the background (so the guide
   /// copies your smile and repeats what you say). null = not asked yet.
   bool? senseConsent;
@@ -121,6 +147,11 @@ class GameState extends ChangeNotifier {
         targetLang = sp.getString('targetLang') ?? 'fr',
         mainFriend = sp.getString('mainFriend'),
         setupDone = sp.getBool('setupDone') ?? false,
+        age = sp.getInt('age'),
+        storyTrans = sp.getString('storyTrans') ?? 'ar',
+        remindersOn = sp.getBool('remindersOn') ?? true,
+        reminderAsked = sp.getBool('reminderAsked') ?? false,
+        reminderAllowed = sp.getBool('reminderAllowed') ?? false,
         senseConsent = sp.getBool('senseConsent'),
         pitch = sp.getDouble('pitch') ?? 1.4,
         dailyGoal = sp.getInt('dailyGoal') ?? 10,
@@ -325,6 +356,21 @@ class GameState extends ChangeNotifier {
   // ---------- counters ----------
   int count(String key) => counters['n_$key'] ?? 0;
   void _bump(String key, [int by = 1]) => counters['n_$key'] = count(key) + by;
+
+  /// Picks a random number below [size] (at most 60) that has not come up for [key] yet, and
+  /// remembers it. Once every number has been used the pool starts over, so a joke, riddle or song
+  /// never repeats until all of them were told.
+  int pickFresh(String key, int size, Random rnd) {
+    if (size <= 1) return 0;
+    final all = (1 << size.clamp(1, 60)) - 1;
+    var used = count('used_$key') & all;
+    if (used == all) used = 0;
+    final free = [for (var i = 0; i < size && i < 60; i++) if (used & (1 << i) == 0) i];
+    final pick = free[rnd.nextInt(free.length)];
+    counters['n_used_$key'] = used | (1 << pick);
+    save();
+    return pick;
+  }
   // ---------- groups ----------
   // Every topic has Content.groups groups of questions. The best result of each is saved
   // (0 = never played, 1 to 3 stars) in the same counters that are stored with the game.
@@ -757,6 +803,16 @@ class GameState extends ChangeNotifier {
       sp.setString('mainFriend', main);
     }
     sp.setBool('setupDone', setupDone);
+    sp.setString('storyTrans', storyTrans);
+    sp.setBool('remindersOn', remindersOn);
+    sp.setBool('reminderAsked', reminderAsked);
+    sp.setBool('reminderAllowed', reminderAllowed);
+    final years = age;
+    if (years == null) {
+      sp.remove('age');
+    } else {
+      sp.setInt('age', years);
+    }
     final consent = senseConsent;
     if (consent == null) {
       sp.remove('senseConsent');
@@ -810,6 +866,11 @@ class GameState extends ChangeNotifier {
     seenFriends = {'owl', 'hedgehog'};
     mainFriend = null;
     setupDone = false;
+    age = null;
+    storyTrans = 'ar';
+    remindersOn = true;
+    reminderAsked = false;
+    reminderAllowed = false;
     senseConsent = null;
     voices.clear();
     friendOutfits.clear();

@@ -190,10 +190,14 @@ void main() {
     expect(find.textContaining('Group'), findsWidgets);
     expect(find.textContaining('of 10'), findsOneWidget);
 
-    // answer every question (any option), then the result is saved
+    // answer every question, then the result is saved (a wrong try is not an answer yet, so tap
+    // options until the Next button shows)
     for (var i = 0; i < TopicRounds.groupSize; i++) {
-      await tester.tap(find.byType(OptionButton).first);
-      await tester.pump(const Duration(milliseconds: 200));
+      for (var o = 0; o < 4 && find.byType(BigButton).evaluate().isEmpty; o++) {
+        await tester.ensureVisible(find.byType(OptionButton).at(o));
+        await tester.tap(find.byType(OptionButton).at(o));
+        await tester.pump(const Duration(milliseconds: 200));
+      }
       await tester.ensureVisible(find.byType(BigButton).first);
       await tester.tap(find.byType(BigButton).first);
       await tester.pump(const Duration(milliseconds: 200));

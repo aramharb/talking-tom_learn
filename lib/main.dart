@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -5,6 +7,7 @@ import 'friends.dart';
 import 'game_state.dart';
 import 'home.dart';
 import 'onboarding.dart';
+import 'reminders.dart';
 import 'toon.dart';
 import 'voice.dart';
 import 'widgets.dart';
@@ -45,6 +48,7 @@ class _MimoAppState extends State<MimoApp> with WidgetsBindingObserver {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     widget.app.game.addListener(_checkBanner);
+    unawaited(Reminders.appOpened(widget.app.game));
   }
 
   @override
@@ -56,12 +60,17 @@ class _MimoAppState extends State<MimoApp> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
-      widget.app.game.save();
-      widget.app.voice.stop();
-      widget.app.ear.stop();
+    if (state == AppLifecycleState.resumed) {
+      widget.app.voice.resume();
+      unawaited(Reminders.appOpened(widget.app.game)); // back again: no reminder is needed now
+      return;
     }
+    unawaited(Reminders.appLeft(widget.app.game));
+    // minimized, screen locked, closed or an overlay (a permission dialog, the notification shade):
+    // everything goes quiet at once, and nothing may start talking until the app is back in front
+    widget.app.game.save();
+    widget.app.voice.suspend();
+    widget.app.ear.stop();
   }
 
   /// Shows a popup whenever the player unlocks an achievement or levels up.

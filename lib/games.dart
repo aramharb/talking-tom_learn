@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'content.dart';
 import 'data.dart';
@@ -9,7 +10,7 @@ import 'mimo_cat.dart';
 import 'widgets.dart';
 
 // ===================================================================================
-// Spelling Bee: Mimo says a word, the child builds it from letter tiles.
+// Spelling Bee: the cat describes a word, the child types it into the blanks.
 // ===================================================================================
 class SpellingScreen extends StatefulWidget {
   final AppCtx app;
@@ -20,17 +21,27 @@ class SpellingScreen extends StatefulWidget {
 
 class _SpellingScreenState extends State<SpellingScreen> {
   AppCtx get app => widget.app;
+  final TextEditingController _ctl = TextEditingController();
+  final FocusNode _focus = FocusNode();
   late List<SpellData> words;
   int group = 0;
   int? lastGroup, earned;
-  List<String> tiles = [];
-  final List<int> slots = [];
-  int idx = 0, score = 0, reactKey = 0;
+
+  /// What has been typed so far (lower case). The blanks above fill in as it grows.
+  String typed = '';
+  int idx = 0, score = 0, reactKey = 0, misses = 0, hints = 0;
   bool solved = false, wrong = false, failedOnce = false;
   Mood mood = Mood.normal;
 
+  /// The words already spelled, so a swipe back shows them as they were left.
+  final Set<int> _solvedWords = {};
+  bool _finished = false;
+
   bool get done => idx >= words.length;
   SpellData? get w => done ? null : words[idx];
+
+  /// The cat describes the thing instead of showing the word.
+  String _clue(SpellData d) => kSpellClues[d.word] ?? 'It starts with ${d.word[0].toUpperCase()}.';
 
   @override
   void initState() {
@@ -38,84 +49,173 @@ class _SpellingScreenState extends State<SpellingScreen> {
     _newRound();
   }
 
+  @override
+  void dispose() {
+    _ctl.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
   void _newRound() {
     group = app.game.pickGroup(Subject.spelling, not: lastGroup);
     lastGroup = group;
     earned = null;
-    words = Content.spellingGroup(group);
+    words = Content.spellingGroup(group, band: app.game.ageBand);
     idx = 0;
     score = 0;
     mood = Mood.normal;
+    _solvedWords.clear();
+    _finished = false;
     _setupWord();
   }
 
+  /// A word that was spelled before: shown finished, without speaking or asking again.
+  void _showSolved() {
+    final cur = w;
+    typed = cur?.word ?? '';
+    _ctl.text = typed;
+    solved = true;
+    wrong = false;
+    failedOnce = false;
+    misses = 0;
+    hints = 0;
+  }
+
   void _setupWord() {
-    slots.clear();
+    typed = '';
+    _ctl.clear();
     solved = false;
     wrong = false;
     failedOnce = false;
-    tiles = w == null ? [] : Content.tiles(w!.word, Content.levelOf(group));
+    misses = 0;
+    hints = 0;
     final cur = w;
-    if (cur != null) scheduleMicrotask(() => mounted ? app.voice.say('Spell the word: ${cur.word}') : null);
-  }
-
-  void _place(int j) {
-    final cur = w;
-    if (cur == null || solved || wrong || slots.contains(j) || slots.length >= cur.word.length) return;
-    setState(() => slots.add(j));
-    if (slots.length == cur.word.length) {
-      final guess = slots.map((i) => tiles[i]).join();
-      if (guess == cur.word) {
-        app.game.recordAnswer(Subject.spelling, true);
-        setState(() {
-          solved = true;
-          if (!failedOnce) score++;
-          mood = Mood.happy;
-          reactKey++;
+    if (cur != null) {
+      scheduleMicrotask(() {
+        if (!mounted) return;
+        app.voice.say('Here is a clue. ${_clue(cur)} Can you spell it?');
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !solved) _focus.requestFocus();
         });
-        app.voice.say('${cur.word.split('').join(', ')}. ${cur.word}! ${Content.pick(Content.praise)}');
-      } else {
-        app.game.recordAnswer(Subject.spelling, false);
-        setState(() {
-          wrong = true;
-          failedOnce = true;
-          mood = Mood.sad;
-          reactKey++;
-        });
-        app.voice.say("Hmm, that's not it. Try again!");
-        Future.delayed(const Duration(milliseconds: 800), () {
-          if (!mounted) return;
-          setState(() {
-            slots.clear();
-            wrong = false;
-            mood = Mood.normal;
-          });
-        });
-      }
+      });
     }
   }
 
+  void _onTyped(String value) {
+    final cur = w;
+    if (cur == null || solved || wrong) return;
+    final guess = value.toLowerCase();
+    setState(() => typed = guess);
+    if (guess.length < cur.word.length) return;
+    if (guess == cur.word) {
+      app.game.recordAnswer(Subject.spelling, true);
+      _focus.unfocus();
+      _solvedWords.add(idx);
+      setState(() {
+        solved = true;
+        if (!failedOnce) score++;
+        mood = Mood.happy;
+        reactKey++;
+      });
+      app.voice.say('${cur.word.split('').join(', ')}. ${cur.word}! ${Content.pick(Content.praise)}');
+    } else {
+      app.game.recordAnswer(Subject.spelling, false);
+      misses++;
+      setState(() {
+        wrong = true;
+        failedOnce = true;
+        mood = Mood.sad;
+        reactKey++;
+      });
+      app.voice.say("Hmm, that's not it. Try again!");
+      Future.delayed(const Duration(milliseconds: 800), () {
+        if (!mounted) return;
+        setState(() {
+          typed = '';
+          wrong = false;
+          mood = Mood.normal;
+        });
+        _ctl.clear();
+        _focus.requestFocus();
+        // after two wrong tries the cat helps with the first letter
+        if (misses >= 2 && hints == 0) _hint();
+      });
+    }
+  }
+
+  void _setTyped(String value) {
+    _ctl.value = TextEditingValue(text: value, selection: TextSelection.collapsed(offset: value.length));
+    _onTyped(value);
+  }
+
+  /// The first hint is free: the first letter. Each one after that costs two coins and gives the
+  /// next letter.
   void _hint() {
     final cur = w;
     if (cur == null || solved || wrong) return;
-    if (!app.game.spend(2)) {
-      app.voice.say('You need two coins for a hint.');
+    final word = cur.word;
+    if (hints == 0) {
+      hints++;
+      failedOnce = true;
+      app.voice.say('It starts with ${word[0].toUpperCase()}.');
+      _setTyped(word[0]);
       return;
     }
+    if (!app.game.spend(2)) {
+      app.voice.say('You need two coins for another hint.');
+      return;
+    }
+    hints++;
     failedOnce = true;
-    final prefixOk = List.generate(slots.length, (i) => tiles[slots[i]] == cur.word[i]).every((e) => e);
-    if (!prefixOk) slots.clear();
-    final next = cur.word[slots.length];
-    final j = List.generate(tiles.length, (i) => i).where((i) => !slots.contains(i) && tiles[i] == next);
-    if (j.isNotEmpty) _place(j.first);
+    var right = 0; // how many letters typed so far are correct
+    while (right < typed.length && right < word.length && typed[right] == word[right]) {
+      right++;
+    }
+    final next = word.substring(0, (right + 1).clamp(1, word.length));
+    app.voice.say('The next letter is ${next[next.length - 1].toUpperCase()}.');
+    _setTyped(next);
+  }
+
+  /// Swipe left: back to the word before, shown spelled.
+  void _prev() {
+    if (idx == 0) return;
+    app.voice.stop();
+    _focus.unfocus();
+    setState(() {
+      idx--;
+      mood = Mood.normal;
+      _showSolved();
+    });
+  }
+
+  /// Swipe right: on to the next word, once this one is spelled.
+  void _swipeNext() {
+    if (done || !solved) return;
+    app.voice.stop();
+    _next();
+  }
+
+  void _swiped(DragEndDetails d) {
+    final v = d.primaryVelocity ?? 0;
+    if (v < -300) {
+      _prev();
+    } else if (v > 300) {
+      _swipeNext();
+    }
   }
 
   void _next() {
     setState(() {
       idx++;
-      _setupWord();
+      if (_solvedWords.contains(idx) && !done) {
+        _showSolved();
+      } else {
+        _setupWord();
+      }
     });
     if (done) {
+      if (_finished) return;
+      _finished = true;
       app.game.finishRound(Subject.spelling, score, words.length);
       earned = app.game.saveGroup(Subject.spelling, group, score, words.length);
       setState(() {
@@ -128,6 +228,15 @@ class _SpellingScreenState extends State<SpellingScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // swipe left: the word before; swipe right: the next one (once this one is spelled)
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragEnd: _swiped,
+      child: _screen(),
+    );
+  }
+
+  Widget _screen() {
     final cur = w;
     return ScreenScaffold('Spelling Bee', '🔤', app, [
       MimoTalk(app, mood, reactKey: reactKey),
@@ -148,51 +257,64 @@ class _SpellingScreenState extends State<SpellingScreen> {
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(children: [
-              Text(cur.emoji, style: const TextStyle(fontSize: 72)),
-              const SizedBox(height: 8),
+              // the picture would give the word away, so it only shows once the word is spelled
+              Text(solved ? cur.emoji : '❓', style: const TextStyle(fontSize: 72)),
+              const SizedBox(height: 4),
+              Text(_clue(cur),
+                  key: const ValueKey('spell-clue'),
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(fontSize: 16, fontStyle: FontStyle.italic, color: kInk)),
+              const SizedBox(height: 10),
               Wrap(spacing: 6, runSpacing: 6, alignment: WrapAlignment.center, children: [
                 for (var i = 0; i < cur.word.length; i++)
-                  GestureDetector(
-                    onTap: (!solved && !wrong && i < slots.length) ? () => setState(() => slots.removeAt(i)) : null,
-                    child: Container(
-                      width: 46,
-                      height: 46,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: solved ? kMint : (wrong ? kRose : const Color(0xFFFFF3E0)),
-                        borderRadius: BorderRadius.circular(10),
-                      ),
-                      child: Text(i < slots.length ? tiles[slots[i]].toUpperCase() : '',
-                          style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: kInk)),
+                  // the orange line under an empty blank is drawn as a bar, not a bottom border:
+                  // Flutter cannot paint a one-sided border with rounded corners (it throws)
+                  Container(
+                    key: ValueKey('blank-$i'),
+                    width: 40,
+                    height: 46,
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: solved ? kMint : (wrong ? kRose : const Color(0xFFFFF3E0)),
+                      borderRadius: BorderRadius.circular(10),
                     ),
+                    child: Column(children: [
+                      Expanded(
+                        child: Center(
+                          child: Text(i < typed.length ? typed[i].toUpperCase() : '',
+                              style: const TextStyle(fontSize: 26, fontWeight: FontWeight.bold, color: kInk)),
+                        ),
+                      ),
+                      if (i >= typed.length) Container(height: 4, color: kOrange),
+                    ]),
                   ),
               ]),
+              const SizedBox(height: 10),
+              TextField(
+                key: const ValueKey('spell-input'),
+                controller: _ctl,
+                focusNode: _focus,
+                enabled: !solved && !wrong,
+                autocorrect: false,
+                enableSuggestions: false,
+                textCapitalization: TextCapitalization.characters,
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontSize: 24, letterSpacing: 6, fontWeight: FontWeight.bold, color: kInk),
+                inputFormatters: [
+                  FilteringTextInputFormatter.allow(RegExp('[a-zA-Z]')),
+                  LengthLimitingTextInputFormatter(cur.word.length),
+                ],
+                decoration: const InputDecoration(hintText: 'Type the word', border: OutlineInputBorder()),
+                onChanged: _onTyped,
+              ),
               const SizedBox(height: 8),
               Wrap(spacing: 8, children: [
-                MChip('🔊 Say it', onTap: () => app.voice.say(cur.word)),
-                MChip('💡 Hint (2 🪙)', onTap: _hint),
+                MChip('🔁 Hear the clue', onTap: () => app.voice.say(_clue(cur))),
+                MChip(hints == 0 ? '💡 Hint' : '💡 Hint (2 🪙)', onTap: _hint),
               ]),
             ]),
           ),
         ),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
-          for (var j = 0; j < tiles.length; j++)
-            GestureDetector(
-              onTap: slots.contains(j) ? null : () => _place(j),
-              child: Container(
-                width: 54,
-                height: 54,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: slots.contains(j) ? const Color(0x33FFFFFF) : kOrange,
-                  borderRadius: BorderRadius.circular(14),
-                ),
-                child: Text(slots.contains(j) ? '' : tiles[j].toUpperCase(),
-                    style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: Colors.white)),
-              ),
-            ),
-        ]),
         if (solved) ...[
           const SizedBox(height: 12),
           BigButton(idx == words.length - 1 ? 'Finish 🏁' : 'Next word ▶', _next),
@@ -255,7 +377,7 @@ class _MemoryScreenState extends State<MemoryScreen> {
     group = app.game.pickGroup(Subject.memory, not: lastGroup);
     lastGroup = group;
     earned = null;
-    cards = Content.memoryGroup(group, lang);
+    cards = Content.memoryGroup(group, lang, band: app.game.ageBand);
     up.clear();
     matched.clear();
     moves = 0;

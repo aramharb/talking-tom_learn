@@ -5,6 +5,9 @@
          themselves, in src/debug and src/profile, because hot reload needs it. A release build
          removes it, see src/release.) -->
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
+    <!-- The one "I miss you" reminder a day away (Android 13 and later ask the player first). It is
+         scheduled on the phone itself: no internet and no server. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
     <!-- Mirror mode: the front camera, to copy the player's smile. Nothing is saved or sent. -->
     <uses-permission android:name="android.permission.CAMERA"/>
     <uses-feature android:name="android.hardware.camera" android:required="false"/>

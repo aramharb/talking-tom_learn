@@ -1,5 +1,7 @@
 // GENERATED from the original Kotlin sources. Edit freely; this is the app's content library.
 
+import 'story_translations.dart';
+
 class StoryData {
   final String emoji, title, text, category, lesson;
   final Map<String, String>? titles;
@@ -16,6 +18,13 @@ class StoryData {
     this.texts,
     this.lessons,
   });
+
+  /// [title, text, lesson] of the story in [lang], or null when it has no translation yet. The
+  /// first stories were translated in this file; the others live in story_translations.dart.
+  List<String>? translation(String lang) {
+    if (texts?[lang] != null) return [titleIn(lang), textIn(lang), lessonIn(lang)];
+    return kStoryTranslations[lang]?[title];
+  }
 
   String titleIn(String lang) => titles?[lang] ?? title;
   String textIn(String lang) => texts?[lang] ?? text;
@@ -229,6 +238,96 @@ const List<SpellData> kSpellWords = [
   SpellData("🍇", "grape"),
   SpellData("✏️", "pencil"),
 ];
+
+/// What the cat says about a spelling word instead of showing it. It never contains the word.
+const Map<String, String> kSpellClues = {
+  'cat': 'It purrs, it has whiskers, and it loves to chase mice.',
+  'dog': 'It barks, wags its tail, and likes to fetch a stick.',
+  'sun': 'It shines in the sky all day and keeps us warm.',
+  'bus': 'It is big and yellow, and children ride it to school.',
+  'hat': 'You wear it on your head, and it keeps the sun off.',
+  'pig': 'It is pink, it oinks, and it loves rolling in mud.',
+  'cow': 'It says moo, and gives us milk.',
+  'fish': 'It lives in water and swims with fins.',
+  'bird': 'It has feathers and wings, and it can sing and fly.',
+  'frog': 'It is green, it hops, and it says ribbit.',
+  'duck': 'It says quack and loves to paddle on the pond.',
+  'cake': 'It is sweet, it has candles, and you eat it on your birthday.',
+  'milk': 'It is white, you drink it from a glass, and it comes from cows.',
+  'star': 'It twinkles in the night sky.',
+  'moon': 'It glows at night, and sometimes it is round like a big cheese.',
+  'book': 'You read it, and it has pages and stories inside.',
+  'ball': 'It is round, and you can kick it, throw it and bounce it.',
+  'apple': 'It is a round red or green fruit, and a doctor does not like it near.',
+  'horse': 'You can ride it, it gallops, and it says neigh.',
+  'tiger': 'It is a big cat with orange fur and black stripes.',
+  'zebra': 'It looks like a horse in black and white pajamas.',
+  'mouse': 'It is tiny, it squeaks, and cats love to chase it.',
+  'house': 'It is where you live, with a door, windows and a roof.',
+  'plane': 'It flies high in the sky and carries people far away.',
+  'clock': 'It has a face and two hands, and it tells you the time.',
+  'robot': 'It is a machine that can move and talk like a friend.',
+  'rabbit': 'It has long ears, hops around, and loves carrots.',
+  'flower': 'It grows in the garden, smells lovely, and bees visit it.',
+  'banana': 'It is yellow and monkeys love it.',
+  'rocket': 'It blasts off into space with a big whoosh.',
+  'monkey': 'It climbs trees, swings around, and loves bananas.',
+  'orange': 'It is a round juicy fruit, and it is also the name of a color.',
+  'turtle': 'It is slow, it has a hard shell, and it can hide inside it.',
+  'dolphin': 'It is a clever sea animal that jumps and clicks.',
+  'bed': 'You sleep in it every night.',
+  'cup': 'You drink your tea or juice from it.',
+  'pen': 'You write with it, and it has ink inside.',
+  'map': 'It shows you where places are, so you do not get lost.',
+  'key': 'It opens a lock.',
+  'bat': 'It sleeps upside down and flies at night.',
+  'fox': 'It is a clever orange animal with a bushy tail.',
+  'owl': 'It says hoo, and it stays awake at night.',
+  'ant': 'It is a tiny insect that carries food many times bigger than itself.',
+  'bee': 'It buzzes, it visits flowers, and it makes honey.',
+  'bag': 'You carry your things in it, like books for school.',
+  'box': 'It is a square container, and you can put gifts inside.',
+  'sock': 'You wear it on your foot, inside your shoe.',
+  'ship': 'It is a very big boat that sails across the sea.',
+  'lamp': 'It gives light when it is dark in your room.',
+  'drum': 'You hit it with sticks, and it goes boom boom.',
+  'bell': 'It goes ding dong when you ring it.',
+  'corn': 'It is yellow, it grows on a tall plant, and it can pop.',
+  'nest': 'A bird builds it with twigs to keep its eggs warm.',
+  'gift': 'It comes wrapped in paper and you get it on your birthday.',
+  'kite': 'It flies in the wind, held by a string.',
+  'lion': 'It is the king of the jungle, and it has a big mane and a loud roar.',
+  'bear': 'It is big and furry, it loves honey, and it sleeps all winter.',
+  'wolf': 'It looks like a wild dog and howls at the moon.',
+  'goat': 'It has horns, it says maa, and it climbs on rocks.',
+  'seal': 'It swims in cold seas, and it balances a ball on its nose.',
+  'castle': 'A king and a queen live in it, with tall towers.',
+  'guitar': 'You play it by plucking its strings.',
+  'pencil': 'You write and draw with it, and it has an eraser on top.',
+  'carrot': 'It is orange, it grows under the ground, and rabbits love it.',
+  'window': 'You look through it, and it lets the light into a room.',
+  'bridge': 'It lets cars and people cross over a river.',
+  'candle': 'It has a little flame, and you blow it out on a cake.',
+  'jacket': 'You wear it over your clothes when it is cold.',
+  'spider': 'It has eight legs and spins a web.',
+  'planet': 'Earth is one of these, going around the sun.',
+  'island': 'It is a piece of land with water all around it.',
+  'bucket': 'You carry water or sand in it at the beach.',
+  'button': 'It closes your coat, and you press it to ring a bell.',
+  'cherry': 'It is a small red fruit with a stone inside.',
+  'dragon': 'It breathes fire, it has wings, and it lives in stories.',
+  'forest': 'It is a place with lots and lots of trees.',
+  'pumpkin': 'It is big and orange, and we carve a face in it at Halloween.',
+  'lemon': 'It is yellow and very sour.',
+  'train': 'It runs on tracks and goes choo choo.',
+  'pizza': 'It is round, it has cheese on top, and it is cut in slices.',
+  'tree': 'It has a trunk, branches and leaves, and birds sit in it.',
+  'sheep': 'It has woolly fur and says baa.',
+  'bread': 'You make toast from it, and you eat it with butter.',
+  'spoon': 'You eat soup with it.',
+  'snake': 'It has no legs, it slithers, and it says sss.',
+  'grape': 'It is a small round fruit that grows in bunches, and raisins come from it.',
+};
 
 // level, question, correct, wrong1, wrong2, wrong3, explanation
 const List<List<String>> kScience = [
