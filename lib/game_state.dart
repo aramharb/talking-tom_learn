@@ -462,7 +462,7 @@ class GameState extends ChangeNotifier {
     (const Achievement('echo', '🦜', 'Parrot Cat', 'Talk to Mimo 10 times'), () => count('echo') >= 10),
     (const Achievement('speak', '🎤', 'Clear Speaker', 'Pronounce 5 phrases correctly'), () => count('speakwin') >= 5),
     (const Achievement('story', '📚', 'Story Lover', 'Listen to 3 stories'), () => count('story') >= 3),
-    (const Achievement('shop', '🛍️', 'Shopper', 'Buy something in the shop'), () => count('buy') >= 1),
+    (const Achievement('shop', '🛍️', 'Shopper', 'Get something in the shop'), () => count('buy') >= 1),
     (const Achievement('streak3', '🔥', 'On Fire', '3 day streak'), () => streak >= 3),
     (const Achievement('streak7', '🏅', 'Weekly Hero', '7 day streak'), () => streak >= 7),
     (const Achievement('lvl5', '⭐', 'Level 5', 'Reach level 5'), () => level >= 5),
@@ -574,6 +574,12 @@ class GameState extends ChangeNotifier {
     joy = (joy + joyAdd).clamp(0, 100);
     smarts = (smarts + smartsAdd).clamp(0, 100);
     notifyListeners();
+  }
+
+  /// Coins given as a reward (a watched video).
+  void giveCoins(int n) {
+    coins += n;
+    _commit();
   }
 
   bool spend(int n) {

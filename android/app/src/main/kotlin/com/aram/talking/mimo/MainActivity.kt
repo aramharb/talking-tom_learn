@@ -1,4 +1,4 @@
-package com.aramharb.mimo_learns
+package com.aram.talking.mimo
 
 import io.flutter.embedding.android.FlutterActivity
 

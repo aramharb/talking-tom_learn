@@ -13,7 +13,7 @@ import 'duo.dart';
 import 'extra.dart';
 import 'friend_screens.dart';
 import 'friends.dart';
-import 'ad_banner.dart';
+import 'ads.dart';
 import 'fun_data.dart';
 import 'ambient.dart';
 import 'dances.dart';
@@ -359,9 +359,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     _react(Mood.sad, 5000);
     app.voice.say(
       Content.pick([
-        'Ayy! Why did you slap me?',
-        'Ayyy! Why you slapped me?',
-        'Ouch! Ayy, why did you slap me?',
+        'Oops! Please be gentle with me.',
+        'Boop! That tickled a little. Gentle taps, please!',
+        'Oh! Let us be kind and gentle, friend.',
       ]),
       pitch: 1.3,
       rate: 0.8,
@@ -571,7 +571,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       ],
       ExprMood.sad => const [
         'Oh no, are you sad? Here comes a big hug.',
-        'Aww, do not cry. I am here.',
+        'Aww, it is okay to feel sad. I am here with you.',
       ],
       ExprMood.sleepy => const [
         'Are you sleepy? Yaaawn.',
@@ -582,8 +582,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         'Ooh, you look surprised!',
       ],
       ExprMood.angry => const [
-        'Grrr! You look angry! I can be angry too. Grrr!',
-        'Uh oh, a cross face! Grrr!',
+        'You look a little cross. Let us take a big breath together. In... and out.',
+        'Uh oh, a grumpy face! A big breath will help.',
       ],
       _ => null,
     };
@@ -1533,7 +1533,7 @@ class _MirrorBadge extends StatelessWidget {
               : switch (e.mood) {
                   ExprMood.happy => '😊 Happy',
                   ExprMood.sad => '😢 Sad',
-                  ExprMood.angry => '😠 Angry',
+                  ExprMood.angry => '😠 Grumpy',
                   ExprMood.sleepy => '😴 Sleepy',
                   ExprMood.surprised => '😮 Surprised',
                   _ =>

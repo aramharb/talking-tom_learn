@@ -5,7 +5,7 @@ plugins {
 }
 
 android {
-    namespace = "com.aramharb.mimo_learns"
+    namespace = "com.aram.talking.mimo"
     compileSdk = flutter.compileSdkVersion
     // Pinned to an NDK that is already installed locally (avoids a ~1 GB download of flutter.ndkVersion).
     ndkVersion = "28.0.13004108"
@@ -19,7 +19,7 @@ android {
 
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
-        applicationId = "com.aramharb.mimo_learns"
+        applicationId = "com.aram.talking.mimo"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = flutter.minSdkVersion

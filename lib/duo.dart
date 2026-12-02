@@ -231,7 +231,7 @@ class Moves {
   ], mirrorSecond: false);
 
   /// A tap on the face: the head snaps sideways, one way and then the other, as if slapped.
-  static const slap = Move('slap', 'Slap', '💢', 110, 1, [
+  static const slap = Move('slap', 'Oops', '💫', 110, 1, [
     Pose(head: 38, lean: 7, bob: 1),
     Pose(head: -22, lean: -3),
     Pose(head: 14, lean: 2),

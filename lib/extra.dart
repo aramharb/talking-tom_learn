@@ -8,6 +8,7 @@ import 'game_state.dart';
 import 'group_banner.dart';
 import 'mimo_cat.dart';
 import 'reminders.dart';
+import 'ads.dart';
 import 'widgets.dart';
 
 // ===================================================================================
@@ -337,6 +338,13 @@ class _ShopScreenState extends State<ShopScreen> {
       final g = app.game;
       return ScreenScaffold('Shop', '🛍️', app, [
         MimoTalk(app, mood, reactKey: reactKey, hint: 'Spend your coins on treats and style!'),
+        // the child's own choice: a video for coins, and one native ad (one ad place on this page)
+        RewardedButton(onReward: () {
+          g.giveCoins(Ads.rewardCoins);
+          _react(Mood.happy);
+          app.voice.say('Thank you! You got ${Ads.rewardCoins} coins!');
+        }),
+        const NativeAdCard(),
         for (final sec in sections) ...[
           Padding(
             padding: const EdgeInsets.only(top: 12, bottom: 4),
@@ -383,11 +391,11 @@ class _ShopScreenState extends State<ShopScreen> {
     final g = app.game;
     final owned = g.owns(item);
     final worn = g.equipped(item);
-    if (item.consumable) return 'Buy ${item.price}🪙';
+    if (item.consumable) return 'Get ${item.price}🪙';
     if (owned && worn && item.slot != 'fur') return 'Take off';
     if (owned && worn) return 'Wearing ✓';
     if (owned) return 'Wear';
-    return 'Buy ${item.price}🪙';
+    return 'Get ${item.price}🪙';
   }
 }
 

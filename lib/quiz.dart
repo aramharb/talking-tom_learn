@@ -7,6 +7,7 @@ import 'group_banner.dart';
 import 'mimo_cat.dart';
 import 'reminders.dart';
 import 'visuals.dart';
+import 'ads.dart';
 import 'widgets.dart';
 
 /// One generic multiple-choice engine used by Math, Science, Languages, Counting and Clock.
@@ -232,6 +233,16 @@ class _QuizScreenState extends State<QuizScreen> {
       app.voice.say(score == questions.length
           ? 'Perfect score! You are a superstar!'
           : 'Round finished! You got $score out of ${questions.length}.');
+      // a calm moment after the round: a perfect score may offer a bonus video, other rounds an
+      // interstitial every few rounds (never in the middle of a question)
+      Timer(const Duration(seconds: 3), () {
+        if (!mounted) return;
+        if (score == questions.length) {
+          unawaited(Ads.offerBonus(context, () => app.game.giveCoins(Ads.rewardCoins)));
+        } else {
+          Ads.roundFinished();
+        }
+      });
       // a calm moment, after a finished round, to ask (once) about the "I miss you" reminder
       if (Reminders.canAsk(app.game)) {
         Timer(const Duration(seconds: 3), () {
