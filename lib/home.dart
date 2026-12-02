@@ -12,6 +12,7 @@ import 'duo.dart';
 import 'extra.dart';
 import 'friend_screens.dart';
 import 'friends.dart';
+import 'ad_banner.dart';
 import 'ambient.dart';
 import 'dances.dart';
 import 'camera_source.dart' show ExpressionSource;
@@ -998,6 +999,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     ),
                   ),
                   _bottomBar(),
+                  const AdBanner(),
                 ],
               ),
             ),

@@ -1,9 +1,9 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Mimo hears you (voice mode, Echo & Speak) -->
     <uses-permission android:name="android.permission.RECORD_AUDIO"/>
-    <!-- No INTERNET permission: the app works completely offline. (Debug and profile runs add it
-         themselves, in src/debug and src/profile, because hot reload needs it. A release build
-         removes it, see src/release.) -->
+    <!-- The game works offline; the internet is only used by the AdMob banner. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-feature android:name="android.hardware.microphone" android:required="false"/>
     <!-- Mirror mode: the front camera, to copy the player's smile. Nothing is saved or sent. -->
     <uses-permission android:name="android.permission.CAMERA"/>
@@ -40,6 +40,10 @@
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
+        <!-- AdMob application id (the banner unit id is in lib/ad_banner.dart) -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="ca-app-pub-9912715323055456~3808052832"/>
         <!-- Use the Skia renderer instead of Impeller. On this phone (a MediaTek GPU) Impeller needed
              15 to 16 seconds to prepare its drawing programs before the first screen; Skia needs
              under 4. Measured on the real phone. -->
