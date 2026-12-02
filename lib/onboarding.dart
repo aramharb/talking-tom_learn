@@ -25,6 +25,9 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
   AppCtx get app => widget.app;
   late final AnimationController _clock = AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat();
   int _step = 0;
+
+  /// How old the child is. It picks the age band of the questions (see GameState.ageBand).
+  int _age = 7;
   late String _lang = ['en', 'fr', 'es', 'ar'].contains(app.game.targetLang) ? app.game.targetLang : 'fr';
 
   static const _languages = [
@@ -50,6 +53,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
 
   void _finish() {
     app.voice.stop();
+    app.game.setAge(_age);
     app.game.completeSetup(_lang);
     widget.onDone?.call();
   }
@@ -175,6 +179,32 @@ class _OnboardingScreenState extends State<OnboardingScreen> with SingleTickerPr
             ),
           ),
         const Text('You can change it later in the quizzes.', style: TextStyle(color: kInk, fontSize: 12)),
+        const SizedBox(height: 18),
+        const Text('How old are you?', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: kInk)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, alignment: WrapAlignment.center, children: [
+          for (var years = 4; years <= 12; years++)
+            GestureDetector(
+              key: ValueKey('age-$years'),
+              onTap: () {
+                setState(() => _age = years);
+                app.voice.say('$years years old!');
+              },
+              child: Container(
+                width: 48,
+                height: 48,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: _age == years ? kMint : Colors.white,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: _age == years ? kTeal : const Color(0x22000000), width: 3),
+                ),
+                child: Text('$years', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: kInk)),
+              ),
+            ),
+        ]),
+        const Text('It chooses easy questions that fit you. A grown-up can change it later.',
+            textAlign: TextAlign.center, style: TextStyle(color: kInk, fontSize: 12)),
       ]),
     );
   }

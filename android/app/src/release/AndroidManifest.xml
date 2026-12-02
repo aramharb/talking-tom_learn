@@ -1,4 +1,8 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <!-- The release build keeps INTERNET and ACCESS_NETWORK_STATE (declared in the main manifest):
          the AdMob banner needs them. -->
+    <!-- Nothing reads files from shared storage: the only file is the temporary 🎤 take in the
+         app's own cache folder. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
 </manifest>

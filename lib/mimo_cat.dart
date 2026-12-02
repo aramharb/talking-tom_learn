@@ -26,6 +26,12 @@ class MimoCat extends StatefulWidget {
   final VoidCallback onShake;
   final VoidCallback onSlap;
 
+  /// A fast swipe up (the cat jumps), a fast swipe down (it flops on the ground) and a tap on the
+  /// face (it gets angry, as if slapped). The cat animates itself; these let the screen add sound.
+  final VoidCallback onJump;
+  final VoidCallback onFlop;
+  final VoidCallback onFaceTap;
+
   const MimoCat({
     super.key,
     required this.mood,
@@ -44,6 +50,9 @@ class MimoCat extends StatefulWidget {
     this.onPet = _noZone,
     this.onShake = _noop,
     this.onSlap = _noop,
+    this.onJump = _noop,
+    this.onFlop = _noop,
+    this.onFaceTap = _noop,
   });
 
   static void _noZone(Zone z) {}
@@ -64,6 +73,43 @@ class _MimoCatState extends State<MimoCat> with TickerProviderStateMixin {
       AnimationController(vsync: this, duration: const Duration(milliseconds: 380))..repeat(reverse: true);
   late final AnimationController _bounce =
       AnimationController(vsync: this, duration: const Duration(milliseconds: 700));
+
+  /// The touch gestures (jump, flop, slap): one animation at a time, with a short cool-down so
+  /// poking the cat over and over cannot restart it every frame.
+  late final AnimationController _act =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 1000));
+  String _actKind = '';
+  int _actMs = -1000;
+  static const _cooldownMs = 700;
+
+  /// Starts a gesture animation (replacing the one playing). False when it is too soon after the last.
+  bool _play(String kind) {
+    final t = DateTime.now().millisecondsSinceEpoch;
+    if (t - _actMs < _cooldownMs) return false;
+    _actMs = t;
+    _actKind = kind;
+    _act.forward(from: 0);
+    return true;
+  }
+
+  /// How the cat is moved and turned by the gesture animation at [t] (0 to 1).
+  Matrix4 _actTransform(double t) {
+    final h = _size.height;
+    switch (_actKind) {
+      case 'jump':
+        return Matrix4.translationValues(0, -sin(pi * t) * h * 0.3, 0);
+      case 'flop':
+        // tips over onto its side around its feet, lies there, and gets up again
+        final k = t < 0.3 ? t / 0.3 : (t < 0.7 ? 1.0 : (1 - t) / 0.3);
+        final e = k * k * (3 - 2 * k);
+        return Matrix4.translationValues(0, e * h * 0.05, 0)..rotateZ(e * 1.45);
+      case 'slap':
+        // the head and body snap from side to side and settle
+        return Matrix4.rotationZ(sin(t * pi * 5) * 0.28 * (1 - t));
+      default:
+        return Matrix4.identity();
+    }
+  }
 
   final ValueNotifier<bool> _blink = ValueNotifier(false);
   final ValueNotifier<Offset> _look = ValueNotifier(Offset.zero);
@@ -111,6 +157,7 @@ class _MimoCatState extends State<MimoCat> with TickerProviderStateMixin {
     _mouth.dispose();
     _dance.dispose();
     _bounce.dispose();
+    _act.dispose();
     super.dispose();
   }
 
@@ -167,6 +214,15 @@ class _MimoCatState extends State<MimoCat> with TickerProviderStateMixin {
     _lastTapPos = p;
     _setLook(nx, ny);
     final z = _zoneAt(nx, ny);
+    if (z == Zone.head) {
+      // a tap on the face is a slap: the head snaps sideways and the cat gets angry
+      if (_play('slap')) {
+        HapticFeedback.heavyImpact();
+        _burst('💢', 3, nx, ny);
+        widget.onFaceTap();
+      }
+      return;
+    }
     HapticFeedback.selectionClick();
     _burst(z == Zone.nose ? '💨' : '✨', 2, nx, ny);
     widget.onTap(z);
@@ -187,6 +243,19 @@ class _MimoCatState extends State<MimoCat> with TickerProviderStateMixin {
   void _panEnd(DragEndDetails d) {
     final ms = DateTime.now().millisecondsSinceEpoch - _slapMs;
     final dx = _slapTravel.dx.abs(), dy = _slapTravel.dy.abs();
+    // a fast, mostly vertical swipe: up makes the cat jump, down makes it flop
+    final vy = d.velocity.pixelsPerSecond.dy;
+    if (vy.abs() > 600 && dy > 50 && dy > dx * 1.3 && ms < 700) {
+      if (_play(vy < 0 ? 'jump' : 'flop')) {
+        HapticFeedback.mediumImpact();
+        if (vy < 0) {
+          widget.onJump();
+        } else {
+          widget.onFlop();
+        }
+      }
+      return;
+    }
     final fast = d.velocity.pixelsPerSecond.dx.abs() > 700;
     final sideways = dx > 28 && dy < dx * 0.9;
     final onFace = _zoneAt(_nx(_slapFrom), _ny(_slapFrom)) == Zone.head ||
@@ -264,7 +333,14 @@ class _MimoCatState extends State<MimoCat> with TickerProviderStateMixin {
           },
           onPanUpdate: _panUpdate,
           onPanEnd: _panEnd,
-          child: Stack(children: [
+          child: AnimatedBuilder(
+            animation: _act,
+            builder: (context, child) => Transform(
+              alignment: Alignment.bottomCenter,
+              transform: _act.isAnimating ? _actTransform(_act.value) : Matrix4.identity(),
+              child: child,
+            ),
+            child: Stack(children: [
             Positioned.fill(
               child: CustomPaint(
                 painter: CatPainter(
@@ -292,6 +368,7 @@ class _MimoCatState extends State<MimoCat> with TickerProviderStateMixin {
             if (tag.isNotEmpty)
               Positioned(top: 0, right: 0, child: Text(tag, style: const TextStyle(fontSize: 30))),
           ]),
+          ),
         );
       }),
     );

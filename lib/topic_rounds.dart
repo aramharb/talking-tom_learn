@@ -97,7 +97,7 @@ class TopicRounds {
   }
 
   static Question _build(String prompt, String right, List<String> wrong, String explain,
-      {String big = '', String flash = '', int flashSecs = 4, String? speak}) {
+      {String big = '', String flash = '', int flashSecs = 4, String? speak, MathLesson? lesson}) {
     final opts = <String>[right, ...wrong.where((w) => w != right).toSet().take(3)]..shuffle(_r);
     return Question(
       prompt: prompt,
@@ -108,6 +108,7 @@ class TopicRounds {
       big: big,
       flash: flash,
       flashSecs: flashSecs,
+      lesson: lesson,
     );
   }
 
@@ -149,30 +150,31 @@ class TopicRounds {
         final b = 2 + _r.nextInt(d >= 3 ? 10 : 6);
         final a = b * (2 + _r.nextInt(d >= 3 ? 11 : 7));
         return _build('$a ÷ $b = ?', '${a ~/ b}', _numbers(a ~/ b, 4), '$b times ${a ~/ b} is $a, so $a ÷ $b = ${a ~/ b}.',
-            big: '➗', speak: '$a divided by $b');
+            big: '➗', speak: '$a divided by $b', lesson: MathLesson.div(a, b));
       case 1: // multiplication
         final a = 3 + _r.nextInt(d >= 3 ? 10 : 7), b = 3 + _r.nextInt(d >= 3 ? 10 : 7);
         return _build('$a × $b = ?', '${a * b}', _numbers(a * b, 6), '$a groups of $b make ${a * b}.',
-            big: '✖️', speak: '$a times $b');
+            big: '✖️', speak: '$a times $b', lesson: MathLesson.mul(a, b));
       case 2: // two-digit addition
         final a = 20 + _r.nextInt(70), b = 11 + _r.nextInt(60);
-        return _build('$a + $b = ?', '${a + b}', _numbers(a + b, 10), 'Add the tens, then the ones: ${a + b}.',
-            big: '➕', speak: '$a plus $b');
+        return _build('$a + $b = ?', '${a + b}', _numbers(a + b, 10), 'Add the ones, then the tens: ${a + b}.',
+            big: '➕', speak: '$a plus $b', lesson: MathLesson.add(a, b));
       case 3: // two-digit subtraction
         final a = 50 + _r.nextInt(50), b = 11 + _r.nextInt(39);
         return _build('$a − $b = ?', '${a - b}', _numbers(a - b, 10), '$a take away $b leaves ${a - b}.',
-            big: '➖', speak: '$a minus $b');
+            big: '➖', speak: '$a minus $b', lesson: MathLesson.sub(a, b));
       case 4: // half / double / fractions
         final n = 2 * (3 + _r.nextInt(20));
         if (_r.nextBool()) {
           return _build('What is half of $n?', '${n ~/ 2}', _numbers(n ~/ 2, 5), 'Half means share between two: ${n ~/ 2}.',
-              big: '½');
+              big: '½', lesson: MathLesson.halfOrDouble(n, half: true));
         }
-        return _build('What is double $n?', '${n * 2}', _numbers(n * 2, 8), 'Double means two times: ${n * 2}.', big: '2️⃣');
+        return _build('What is double $n?', '${n * 2}', _numbers(n * 2, 8), 'Double means two times: ${n * 2}.',
+            big: '2️⃣', lesson: MathLesson.halfOrDouble(n, half: false));
       default: // missing number
         final b = 2 + _r.nextInt(8), x = 2 + _r.nextInt(9);
         return _build('$b × ? = ${b * x}', '$x', _numbers(x, 3), 'Because $b × $x = ${b * x}.',
-            big: '❓', speak: '$b times what makes ${b * x}');
+            big: '❓', speak: '$b times what makes ${b * x}', lesson: MathLesson.div(b * x, b, missing: true));
     }
   }
 

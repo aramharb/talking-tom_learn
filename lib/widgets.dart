@@ -102,17 +102,24 @@ class ScreenScaffold extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 10),
+                      // at most two lines, which fit beside the back button: a wrapping title
+                      // used to push the whole screen down
                       Expanded(
                         child: Text(
                           '$emoji $title',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 20,
+                            fontSize: 18,
+                            height: 1.1,
                             fontWeight: FontWeight.bold,
                             color: kInk,
                           ),
                         ),
                       ),
-                      Live(app, (_) => MChip('🪙 ${app.game.coins}')),
+                      const SizedBox(width: 6),
+                      // XP and coins share one chip so the title keeps its room
+                      Live(app, (_) => MChip('⭐ ${app.game.xp} XP · 🪙 ${app.game.coins}')),
                     ],
                   ),
                 ),
@@ -274,6 +281,9 @@ class MimoHere extends StatelessWidget {
   final void Function(Zone) onPet;
   final VoidCallback onShake;
   final VoidCallback onSlap;
+  final VoidCallback onJump;
+  final VoidCallback onFlop;
+  final VoidCallback onFaceTap;
   const MimoHere(
     this.app,
     this.mood, {
@@ -286,6 +296,9 @@ class MimoHere extends StatelessWidget {
     this.onPet = _z,
     this.onShake = _n,
     this.onSlap = _n,
+    this.onJump = _n,
+    this.onFlop = _n,
+    this.onFaceTap = _n,
   });
   static void _z(Zone z) {}
   static void _n() {}
@@ -311,6 +324,9 @@ class MimoHere extends StatelessWidget {
         onPet: onPet,
         onShake: onShake,
         onSlap: onSlap,
+        onJump: onJump,
+        onFlop: onFlop,
+        onFaceTap: onFaceTap,
       ),
     );
   }

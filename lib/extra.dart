@@ -7,6 +7,7 @@ import 'data.dart';
 import 'game_state.dart';
 import 'group_banner.dart';
 import 'mimo_cat.dart';
+import 'reminders.dart';
 import 'widgets.dart';
 
 // ===================================================================================
@@ -23,7 +24,9 @@ class _StoryScreenState extends State<StoryScreen> {
   AppCtx get app => widget.app;
   StoryData? open;
   String? category;
-  late String storyLang = app.game.targetLang;
+  /// Stories are always narrated in English, in one fixed voice; a translation can be shown under
+  /// the text (see GameState.storyTrans).
+  static const String storyLang = 'en';
   final Set<String> rewarded = {};
   final StoryData today = Content.storyOfTheDay();
 
@@ -67,11 +70,6 @@ class _StoryScreenState extends State<StoryScreen> {
                 bg: category == c[0] ? kOrange.withValues(alpha: 0.4) : Colors.white, onTap: () => setState(() => category = c[0])),
           ],
         ]),
-      ),
-      const SizedBox(height: 8),
-      SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: LangChips(storyLang, const ['en', 'ar', 'fr', 'es', 'it'], (l) => setState(() => storyLang = l)),
       ),
       const SizedBox(height: 8),
       if (category == null) ..._groupCard(),
@@ -182,9 +180,12 @@ class _StoryScreenState extends State<StoryScreen> {
     final titleToRead = s.titleIn(storyLang);
     final lessonToRead = s.lessonIn(storyLang);
 
-    final active = v.currentText == textToRead;
-    final reading = active && v.speaking;
-    final r = active ? v.range : null;
+    // the story is read in short pieces: the highlighted word is counted from where the piece begins
+    final reading = v.readingText == textToRead;
+    final piece = reading ? v.range : null;
+    final r = piece == null ? null : (piece.$1 + v.readOffset, piece.$2 + v.readOffset);
+    final trans = app.game.storyTrans;
+    final tr = trans.isEmpty ? null : s.translation(trans);
     const base = TextStyle(fontSize: 19, height: 1.45, color: kInk);
     final spans = <InlineSpan>[];
     if (r == null || r.$1 < 0 || r.$2 > textToRead.length || r.$1 >= r.$2) {
@@ -197,13 +198,6 @@ class _StoryScreenState extends State<StoryScreen> {
       spans.add(TextSpan(text: textToRead.substring(r.$2)));
     }
     return [
-      if (s.titles != null) ...[
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          child: LangChips(storyLang, const ['en', 'ar', 'fr', 'es', 'it'], (l) => setState(() => storyLang = l)),
-        ),
-        const SizedBox(height: 10),
-      ],
       Material(
         color: Colors.white,
         elevation: 3,
@@ -226,11 +220,57 @@ class _StoryScreenState extends State<StoryScreen> {
         ),
       ),
       const SizedBox(height: 10),
+      // the translation, under the story: shown or hidden with the chips
+      Wrap(spacing: 8, runSpacing: 6, children: [
+        MChip('🇸🇦 العربية',
+            key: const ValueKey('trans-ar'),
+            bg: trans == 'ar' ? kOrange.withValues(alpha: 0.4) : Colors.white,
+            onTap: () => app.game.update(() => app.game.storyTrans = 'ar')),
+        MChip('🇫🇷 Français',
+            key: const ValueKey('trans-fr'),
+            bg: trans == 'fr' ? kOrange.withValues(alpha: 0.4) : Colors.white,
+            onTap: () => app.game.update(() => app.game.storyTrans = 'fr')),
+        MChip('🙈 Hide translation',
+            key: const ValueKey('trans-off'),
+            bg: trans.isEmpty ? kOrange.withValues(alpha: 0.4) : Colors.white,
+            onTap: () => app.game.update(() => app.game.storyTrans = '')),
+      ]),
+      if (trans.isNotEmpty) ...[
+        const SizedBox(height: 8),
+        Material(
+          color: const Color(0xFFFFFDE7),
+          elevation: 2,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: tr == null
+                ? const Text('This story has no translation in that language yet.',
+                    key: ValueKey('trans-missing'), style: TextStyle(fontSize: 14, color: kInk))
+                : Directionality(
+                    textDirection: trans == 'ar' ? TextDirection.rtl : TextDirection.ltr,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text(tr[0],
+                          key: const ValueKey('trans-title'),
+                          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.bold, color: kInk)),
+                      const SizedBox(height: 6),
+                      Text(tr[1],
+                          key: const ValueKey('trans-text'),
+                          style: const TextStyle(fontSize: 18, height: 1.6, color: kInk)),
+                      if (tr[2].isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text('💡 ${tr[2]}', style: const TextStyle(fontSize: 14, color: kInk)),
+                      ],
+                    ]),
+                  ),
+          ),
+        ),
+      ],
+      const SizedBox(height: 10),
       if (reading)
         BigButton('⏹ Stop', v.stop, color: const Color(0xFFE53935))
       else
         BigButton('▶ Read to me', () {
-          v.say(textToRead, lang: storyLang, caption: titleToRead, rate: 0.85);
+          v.readLong(textToRead, caption: titleToRead);
           if (rewarded.add(s.title)) app.game.storyRead();
           // remembered for good, and finishing the last story of a group saves the group
           final done = app.game.markStoryRead(kStories.indexOf(s));
@@ -524,14 +564,14 @@ class _ParentScreenState extends State<ParentScreen> {
                   if (v.trim().isNotEmpty) g.update(() => g.name = v.trim());
                 },
               ),
-              const Text('Difficulty', style: TextStyle(fontSize: 13, color: kInk)),
+              const Text("Child's age (chooses the questions)", style: TextStyle(fontSize: 13, color: kInk)),
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: 4),
                 child: Wrap(spacing: 8, runSpacing: 6, children: [
-                  for (final d in const [(1, '🌱 Easy (4-6)'), (2, '🌿 Medium (7-9)'), (3, '🌳 Hard (10+)')])
-                    MChip(d.$2,
-                        bg: g.difficulty == d.$1 ? kOrange.withValues(alpha: 0.4) : const Color(0xFFF5F5F5),
-                        onTap: () => g.update(() => g.difficulty = d.$1)),
+                  for (var years = 4; years <= 12; years++)
+                    MChip('$years',
+                        bg: g.age == years ? kOrange.withValues(alpha: 0.4) : const Color(0xFFF5F5F5),
+                        onTap: () => g.setAge(years)),
                 ]),
               ),
               const Padding(
@@ -568,6 +608,17 @@ class _ParentScreenState extends State<ParentScreen> {
                       style: TextStyle(fontSize: 14, color: kInk)),
                 ),
                 Switch(value: g.senseConsent == true, onChanged: g.setSenseConsent),
+              ]),
+              Row(children: [
+                const Expanded(
+                  child: Text('🔔 "I miss you" reminder after a day away\n(one message, only on this phone)',
+                      style: TextStyle(fontSize: 14, color: kInk)),
+                ),
+                Switch(
+                  key: const ValueKey('reminders-switch'),
+                  value: g.remindersOn,
+                  onChanged: (v) => Reminders.setEnabled(g, v),
+                ),
               ]),
               const Text("Mimo's voice pitch", style: TextStyle(fontSize: 13, color: kInk)),
               Slider(
