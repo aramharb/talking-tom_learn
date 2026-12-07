@@ -8,6 +8,7 @@ import 'package:speech_to_text/speech_to_text.dart' as stt;
 
 import 'content.dart';
 import 'game_state.dart';
+import 'voice_config.dart';
 import 'voices.dart';
 
 /// Mimo's mouth: wraps the text-to-speech engine and exposes observable state.
@@ -123,7 +124,8 @@ class Voice extends ChangeNotifier {
   String get lastLine => _lastLine;
 
   /// Says the last sentence once more. Does nothing before anything has been said.
-  Future<void> replay() => _lastLine.isEmpty ? Future.value() : say(_lastLine, lang: _lastLineLang);
+  Future<void> replay() =>
+      _lastLine.isEmpty ? Future.value() : say(_lastLine, lang: _lastLineLang);
 
   bool _engineChecked = false;
 
@@ -150,8 +152,8 @@ class Voice extends ChangeNotifier {
         // (on some phones this call never answers: it must not hold up speaking)
         await _lim(
           _tts.setEngine(
-            engines.contains('com.google.android.tts')
-                ? 'com.google.android.tts'
+            engines.contains(VoiceConfig.preferredEngine)
+                ? VoiceConfig.preferredEngine!
                 : engines.first,
           ),
         );
@@ -383,12 +385,23 @@ class Voice extends ChangeNotifier {
       // with nothing useful and still speak perfectly with the engine's own default. Giving up
       // here is what made the guide mime the words in silence.
       if (voices.isNotEmpty) {
-        final v = engine != null ? voices[engine % voices.length] : voices.first;
+        // one consistent voice (see voice_config.dart), unless the guides' own voices are switched on
+        final v = VoiceConfig.characterVoices && engine != null
+            ? voices[engine % voices.length]
+            : voices[VoiceConfig.pickVoice([
+                for (final x in voices) x['name'] ?? '',
+              ]).clamp(0, voices.length - 1)];
         await _lim(_tts.setVoice(v));
         _usedVoice = v['name'];
       }
-      final usedPitch = pitch ?? (lang == 'en' ? game.pitch : 1.1);
-      final usedRate = (rate * 0.5).clamp(0.1, 1.0);
+      final usedPitch = VoiceConfig.characterVoices
+          ? (pitch ?? (lang == 'en' ? game.pitch : 1.1))
+          : VoiceConfig.pitch;
+      final usedRate =
+          ((VoiceConfig.characterVoices ? rate : VoiceConfig.rate) * 0.5).clamp(
+            0.1,
+            1.0,
+          );
       await _lim(_tts.setPitch(usedPitch));
       await _lim(_tts.setSpeechRate(usedRate));
       _lastText = text;
@@ -467,7 +480,12 @@ class Voice extends ChangeNotifier {
   /// speech engines cut off or stumble on very long texts, and a short piece is always clear. The
   /// voice is always the phone's first English voice at a normal pace, so every story sounds the
   /// same. Ends when the last piece is finished, or at once when [stop] is called.
-  Future<void> readLong(String text, {String? caption, double pitch = 1.0, double rate = 0.9}) async {
+  Future<void> readLong(
+    String text, {
+    String? caption,
+    double pitch = 1.0,
+    double rate = 0.9,
+  }) async {
     final chain = ++_chain;
     readingText = text;
     notifyListeners();
@@ -486,7 +504,8 @@ class Voice extends ChangeNotifier {
         await Future.delayed(const Duration(milliseconds: 150));
         waited += 150;
       }
-      if (chain == _chain) await Future.delayed(const Duration(milliseconds: 250));
+      if (chain == _chain)
+        await Future.delayed(const Duration(milliseconds: 250));
     }
     if (chain == _chain) {
       readingText = null;
@@ -513,7 +532,8 @@ class Voice extends ChangeNotifier {
 
   /// Splits a text the way [readLong] does (exposed for tests).
   @visibleForTesting
-  static List<(int, String)> piecesOf(String text, {int target = 180}) => _pieces(text, target: target);
+  static List<(int, String)> piecesOf(String text, {int target = 180}) =>
+      _pieces(text, target: target);
 
   /// Moves the guide's mouth while a sound that is not the speech engine plays (the 🎤 echo of
   /// the child's own recorded voice), without saying anything.
@@ -554,7 +574,7 @@ class Voice extends ChangeNotifier {
   /// The app is back in front: speaking is allowed again (nothing old is replayed).
   void resume() => _suspended = false;
 
-  Future<void> stop() async {
+  Future<void> stop({bool notify = true}) async {
     _id++;
     _chain++;
     _fake?.cancel();
@@ -563,7 +583,9 @@ class Voice extends ChangeNotifier {
     readingText = null;
     speaking = false;
     range = null;
-    notifyListeners();
+    // A disposing screen may stop audio while Flutter is finalizing its tree.
+    // Its replacement will read the stopped state on its first build.
+    if (notify) notifyListeners();
     try {
       await _tts.stop();
     } catch (_) {}
@@ -589,7 +611,7 @@ class Ear extends ChangeNotifier {
         error = switch (e.errorMsg) {
           'error_no_match' ||
           'error_speech_timeout' => "I didn't hear anything. Try again!",
-          'error_permission' => 'Please allow the microphone (Settings → Apps → Mimo Learns → Permissions).',
+          'error_permission' => 'Please allow the microphone (Settings → Apps → WiggleGo → Permissions).',
           'error_language_not_supported' || 'error_language_unavailable' =>
             'This phone has no offline speech pack for that language. Download it once in the Google app: '
                 'Settings → Voice → Offline speech recognition.',

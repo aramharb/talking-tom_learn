@@ -5,6 +5,28 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_mobile_ads/google_mobile_ads.dart';
 
+/// Tries a failed ad load again, waiting longer each time, so a phone that was offline when the app
+/// started still gets its ads later. One instance per ad placement.
+class AdRetry {
+  static const delays = [Duration(seconds: 30), Duration(minutes: 1), Duration(minutes: 2), Duration(minutes: 5)];
+
+  int _failures = 0;
+  Timer? _timer;
+
+  void failed(VoidCallback load) {
+    _timer?.cancel();
+    _timer = Timer(delays[_failures < delays.length ? _failures : delays.length - 1], load);
+    _failures++;
+  }
+
+  /// A load worked (or the placement is gone): drop any waiting retry and start again from the shortest wait.
+  void reset() {
+    _timer?.cancel();
+    _timer = null;
+    _failures = 0;
+  }
+}
+
 /// All the ads of the app, in one place. Every format is a no-op off Android (and in tests).
 ///
 /// Rules this app follows, from the AdMob / Flutter documentation and Google Play's Families policy
@@ -88,6 +110,7 @@ class Ads {
   // ===================================================================================
   static InterstitialAd? _interstitial;
   static DateTime? _interstitialLoadedAt;
+  static final _interstitialRetry = AdRetry();
   static int _rounds = 0;
   static DateTime _lastFullScreen = DateTime.now(); // the app opening counts as a "last ad"
 
@@ -104,10 +127,15 @@ class Ads {
       request: _request,
       adLoadCallback: InterstitialAdLoadCallback(
         onAdLoaded: (ad) {
+          _interstitialRetry.reset();
+          _interstitial?.dispose();
           _interstitial = ad;
           _interstitialLoadedAt = DateTime.now();
         },
-        onAdFailedToLoad: (e) => debugPrint('Interstitial failed: ${e.code} ${e.message}'),
+        onAdFailedToLoad: (e) {
+          debugPrint('Interstitial failed: ${e.code} ${e.message}');
+          _interstitialRetry.failed(_loadInterstitial);
+        },
       ),
     );
   }
@@ -149,6 +177,7 @@ class Ads {
   // Rewarded: the child chooses to watch a video and gets coins
   // ===================================================================================
   static RewardedAd? _rewarded;
+  static final _rewardedRetry = AdRetry();
   static const rewardCoins = 15;
 
   static bool get rewardedReady => supported && _started && _rewarded != null;
@@ -164,10 +193,15 @@ class Ads {
       request: _request,
       rewardedAdLoadCallback: RewardedAdLoadCallback(
         onAdLoaded: (ad) {
+          _rewardedRetry.reset();
+          _rewarded?.dispose();
           _rewarded = ad;
           rewardedChanged.value++;
         },
-        onAdFailedToLoad: (e) => debugPrint('Rewarded failed: ${e.code} ${e.message}'),
+        onAdFailedToLoad: (e) {
+          debugPrint('Rewarded failed: ${e.code} ${e.message}');
+          _rewardedRetry.failed(_loadRewarded);
+        },
       ),
     );
   }
@@ -200,6 +234,7 @@ class Ads {
   // Rewarded interstitial: needs an intro screen with a clear reward and a way to say no
   // ===================================================================================
   static RewardedInterstitialAd? _rewardedInterstitial;
+  static final _rewardedInterstitialRetry = AdRetry();
 
   static void _loadRewardedInterstitial() {
     if (!supported || !_started || _rewardedInterstitial != null) return;
@@ -208,8 +243,15 @@ class Ads {
       adUnitId: rewardedInterstitialUnit,
       request: _request,
       rewardedInterstitialAdLoadCallback: RewardedInterstitialAdLoadCallback(
-        onAdLoaded: (ad) => _rewardedInterstitial = ad,
-        onAdFailedToLoad: (e) => debugPrint('Rewarded interstitial failed: ${e.code} ${e.message}'),
+        onAdLoaded: (ad) {
+          _rewardedInterstitialRetry.reset();
+          _rewardedInterstitial?.dispose();
+          _rewardedInterstitial = ad;
+        },
+        onAdFailedToLoad: (e) {
+          debugPrint('Rewarded interstitial failed: ${e.code} ${e.message}');
+          _rewardedInterstitialRetry.failed(_loadRewardedInterstitial);
+        },
       ),
     );
   }
@@ -301,6 +343,7 @@ class _AdBannerState extends State<AdBanner> {
   BannerAd? _ad;
   bool _loaded = false;
   bool _requested = false;
+  final _retry = AdRetry();
 
   @override
   void didChangeDependencies() {
@@ -325,17 +368,17 @@ class _AdBannerState extends State<AdBanner> {
       request: const AdRequest(),
       listener: BannerAdListener(
         onAdLoaded: (_) {
+          _retry.reset();
           if (mounted) setState(() => _loaded = true);
         },
         onAdFailedToLoad: (ad, error) {
           debugPrint('Banner failed to load: ${error.code} ${error.message}');
+          // a failed refresh keeps the banner already showing: AdMob tries again by itself
+          if (_loaded) return;
           ad.dispose();
-          if (mounted) {
-            setState(() {
-              _ad = null;
-              _loaded = false;
-            });
-          }
+          if (!mounted) return;
+          setState(() => _ad = null);
+          _retry.failed(() => _load(width));
         },
       ),
     );
@@ -345,6 +388,7 @@ class _AdBannerState extends State<AdBanner> {
 
   @override
   void dispose() {
+    _retry.reset();
     _ad?.dispose();
     super.dispose();
   }

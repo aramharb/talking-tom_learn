@@ -4,16 +4,118 @@ import 'package:flutter/material.dart';
 
 import 'content.dart';
 import 'game_state.dart';
+import 'howto.dart';
 import 'mimo_cat.dart';
 import 'voice.dart';
 
-const kOrange = Color(0xFFFF8F00);
-const kCream = Color(0xFFFFF8E1);
-const kSky = Color(0xFFB3E5FC);
-const kInk = Color(0xFF3E2723);
-const kMint = Color(0xFFA5D6A7);
-const kRose = Color(0xFFEF9A9A);
-const kTeal = Color(0xFF26A69A);
+// Warm pastels. Text on them is [kInk], which stays easy to read.
+const kOrange = Color(0xFFFFA45C);
+const kCream = Color(0xFFFFF6EA);
+const kSky = Color(0xFFCBEAFB);
+const kInk = Color(0xFF4A2A18);
+const kMint = Color(0xFFB9E6B3);
+const kRose = Color(0xFFF7B2B2);
+const kTeal = Color(0xFF4DBFB0);
+
+/// The soft warm shadow under buttons and bubbles.
+const kSoftShadow = [
+  BoxShadow(color: Color(0x2E8A4B1F), blurRadius: 12, offset: Offset(0, 5)),
+];
+
+/// Squashes its child a little while a finger is on it and springs back on release. Does nothing
+/// when the phone asks for reduced motion.
+class Bouncy extends StatefulWidget {
+  final Widget child;
+  const Bouncy({super.key, required this.child});
+  @override
+  State<Bouncy> createState() => _BouncyState();
+}
+
+class _BouncyState extends State<Bouncy> {
+  bool _down = false;
+  void _set(bool v) => setState(() => _down = v);
+
+  @override
+  Widget build(BuildContext context) {
+    final still = MediaQuery.disableAnimationsOf(context);
+    return Listener(
+      onPointerDown: (_) => _set(true),
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: AnimatedScale(
+        scale: _down && !still ? 0.94 : 1,
+        duration: Duration(milliseconds: _down ? 80 : 260),
+        curve: _down ? Curves.easeOut : Curves.easeOutBack,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// A burst of little stars over [child], played once each time [on] turns true. Skipped when the
+/// phone asks for reduced motion.
+class Sparkles extends StatelessWidget {
+  final bool on;
+  final Widget child;
+  const Sparkles({super.key, required this.on, required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    final play = on && !MediaQuery.disableAnimationsOf(context);
+    return Stack(
+      clipBehavior: Clip.none,
+      fit: StackFit.passthrough,
+      children: [
+        child,
+        if (play)
+          Positioned.fill(
+            child: IgnorePointer(
+              child: TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0, end: 1),
+                duration: const Duration(milliseconds: 700),
+                builder: (_, t, _) => CustomPaint(painter: _SparklePainter(t)),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _SparklePainter extends CustomPainter {
+  final double t;
+  _SparklePainter(this.t);
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (t >= 1) return;
+    final paint = Paint()
+      ..color = const Color(0xFFFFC63D).withValues(alpha: 1 - t * t);
+    final c = size.center(Offset.zero);
+    for (var i = 0; i < 8; i++) {
+      final a = i * pi / 4 + 0.35;
+      final at =
+          c +
+          Offset(
+            cos(a) * size.width * (0.25 + 0.3 * t),
+            sin(a) * size.height * (0.35 + 0.55 * t),
+          );
+      final r = (i.isEven ? 9.0 : 6.0) * sin(pi * (0.15 + 0.85 * t));
+      canvas.drawPath(
+        Path()
+          ..moveTo(at.dx, at.dy - r)
+          ..quadraticBezierTo(at.dx, at.dy, at.dx + r, at.dy)
+          ..quadraticBezierTo(at.dx, at.dy, at.dx, at.dy + r)
+          ..quadraticBezierTo(at.dx, at.dy, at.dx - r, at.dy)
+          ..quadraticBezierTo(at.dx, at.dy, at.dx, at.dy - r),
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SparklePainter old) => old.t != t;
+}
 
 /// Everything a screen needs: the game, Mimo's voice and Mimo's ears.
 class AppCtx {
@@ -35,19 +137,51 @@ class Live extends StatelessWidget {
 }
 
 Future<void> openScreen(BuildContext context, AppCtx app, Widget screen) async {
-  await Navigator.of(context).push(MaterialPageRoute(builder: (_) => screen));
+  await Navigator.of(context).push(MaterialPageRoute(
+    builder: (_) => screen is LearningScreen
+        ? ListenableBuilder(
+            listenable: app.game,
+            builder: (_, _) => KeyedSubtree(
+              // A round belongs to the settings it was generated with. Recreate
+              // its state on a settings change, disposing old timers as well.
+              key: ValueKey(app.game.ageBand),
+              child: screen,
+            ),
+          )
+        : screen,
+  ));
   app.voice.stop();
   app.ear.stop();
 }
 
+/// Screens whose generated rounds must follow the current age and difficulty.
+abstract interface class LearningScreen {}
+
 ThemeData mimoTheme() => ThemeData(
   useMaterial3: true,
+  fontFamily: 'Fredoka',
   colorScheme: ColorScheme.fromSeed(
     seedColor: kOrange,
     primary: kOrange,
     secondary: kTeal,
   ),
   scaffoldBackgroundColor: kCream,
+  // large, round buttons everywhere
+  filledButtonTheme: FilledButtonThemeData(style: _roundButton),
+  elevatedButtonTheme: ElevatedButtonThemeData(style: _roundButton),
+  outlinedButtonTheme: OutlinedButtonThemeData(style: _roundButton),
+  cardTheme: CardThemeData(
+    shadowColor: const Color(0x668A4B1F),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+  ),
+  dialogTheme: DialogThemeData(
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+  ),
+);
+
+final _roundButton = ButtonStyle(
+  minimumSize: WidgetStateProperty.all(const Size(64, 48)),
+  shape: WidgetStateProperty.all(const StadiumBorder()),
 );
 
 class ScreenScaffold extends StatelessWidget {
@@ -55,6 +189,9 @@ class ScreenScaffold extends StatelessWidget {
   final AppCtx app;
   final List<Widget> children;
   final VoidCallback? onBack;
+
+  /// A first-use hint shown once at the top of the game (see howto.dart): its id and content.
+  final (String, HowTo)? howTo;
   const ScreenScaffold(
     this.title,
     this.emoji,
@@ -62,6 +199,7 @@ class ScreenScaffold extends StatelessWidget {
     this.children, {
     super.key,
     this.onBack,
+    this.howTo,
   });
 
   @override
@@ -88,12 +226,13 @@ class ScreenScaffold extends StatelessWidget {
                         onTap: onBack ?? () => Navigator.of(context).maybePop(),
                         customBorder: const CircleBorder(),
                         child: Container(
-                          width: 44,
-                          height: 44,
+                          width: 48,
+                          height: 48,
                           alignment: Alignment.center,
                           decoration: const BoxDecoration(
                             color: Colors.white,
                             shape: BoxShape.circle,
+                            boxShadow: kSoftShadow,
                           ),
                           child: const Text(
                             '←',
@@ -119,7 +258,11 @@ class ScreenScaffold extends StatelessWidget {
                       ),
                       const SizedBox(width: 6),
                       // XP and coins share one chip so the title keeps its room
-                      Live(app, (_) => MChip('⭐ ${app.game.xp} XP · 🪙 ${app.game.coins}')),
+                      Live(
+                        app,
+                        (_) =>
+                            MChip('⭐ ${app.game.xp} XP · 🪙 ${app.game.coins}'),
+                      ),
                     ],
                   ),
                 ),
@@ -127,7 +270,11 @@ class ScreenScaffold extends StatelessWidget {
                   child: SingleChildScrollView(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [...children, const SizedBox(height: 16)],
+                      children: [
+                        if (howTo != null) HowToCard(app, howTo!.$1, howTo!.$2),
+                        ...children,
+                        const SizedBox(height: 16),
+                      ],
                     ),
                   ),
                 ),
@@ -178,20 +325,14 @@ class Bubble extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFFFCC80), width: 2),
+        borderRadius: BorderRadius.circular(26),
+        border: Border.all(color: const Color(0xFFFFD3A6), width: 3),
         gradient: const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
           colors: [Colors.white, Color(0xFFFFF8E8)],
         ),
-        boxShadow: const [
-          BoxShadow(
-            color: Color(0x26000000),
-            blurRadius: 8,
-            offset: Offset(0, 3),
-          ),
-        ],
+        boxShadow: kSoftShadow,
       ),
       child: Text(
         text,
@@ -209,22 +350,32 @@ class BigButton extends StatelessWidget {
   const BigButton(this.text, this.onTap, {super.key, this.color = kOrange});
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: color,
-      elevation: 3,
-      borderRadius: BorderRadius.circular(16),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          child: Text(
-            text,
-            textAlign: TextAlign.center,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
+    const radius = BorderRadius.all(Radius.circular(28));
+    // dark text on light colours, white text on strong ones
+    final ink = color.computeLuminance() > 0.3 ? kInk : Colors.white;
+    return Bouncy(
+      child: DecoratedBox(
+        decoration: const BoxDecoration(
+          borderRadius: radius,
+          boxShadow: kSoftShadow,
+        ),
+        child: Material(
+          color: color,
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
+              child: Text(
+                text,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
             ),
           ),
         ),
@@ -447,32 +598,39 @@ class OptionButton extends StatelessWidget {
       3 => const Color(0xFFF5F5F5),
       _ => Colors.white,
     };
-    return Material(
-      color: bg,
-      elevation: 2,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
-        side: BorderSide(
-          color: state == 0
-              ? kOrange.withValues(alpha: 0.5)
-              : Colors.transparent,
-          width: 2,
-        ),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.all(10),
-          alignment: Alignment.center,
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: fontSize,
-              fontWeight: FontWeight.bold,
-              color: kInk,
+    const radius = BorderRadius.all(Radius.circular(24));
+    return Sparkles(
+      on: state == 1,
+      child: Bouncy(
+        child: Material(
+          color: bg,
+          elevation: 3,
+          shadowColor: const Color(0x668A4B1F),
+          shape: RoundedRectangleBorder(
+            borderRadius: radius,
+            side: BorderSide(
+              color: state == 0
+                  ? kOrange.withValues(alpha: 0.65)
+                  : Colors.transparent,
+              width: 3,
+            ),
+          ),
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 56),
+              padding: const EdgeInsets.all(10),
+              alignment: Alignment.center,
+              child: Text(
+                label,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: fontSize,
+                  fontWeight: FontWeight.bold,
+                  color: kInk,
+                ),
+              ),
             ),
           ),
         ),

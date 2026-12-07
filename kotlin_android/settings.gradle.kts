@@ -12,5 +12,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "MimoLearns"
+rootProject.name = "WiggleGo"
 include(":app")

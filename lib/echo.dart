@@ -20,7 +20,7 @@ const _styles = [
 ];
 
 /// Echo: Mimo repeats what you say in a funny voice. "Say it right": he scores your pronunciation.
-class EchoScreen extends StatefulWidget {
+class EchoScreen extends StatefulWidget implements LearningScreen {
   final AppCtx app;
   const EchoScreen(this.app, {super.key});
   @override

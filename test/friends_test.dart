@@ -243,9 +243,13 @@ void main() {
   );
 
   testWidgets(
-    "Inky's painting studio: paint, undo, clear and finish for a reward",
+    "Inky's coloring studio: color the parts, undo, and finish for a reward",
     (tester) async {
       final app = await setup(tester);
+      tester.view.physicalSize = const Size(
+        1080,
+        4200,
+      ); // tall enough to see every button
       await tester.pumpWidget(
         MaterialApp(theme: mimoTheme(), home: PaintScreen(app)),
       );
@@ -254,43 +258,46 @@ void main() {
       final canvas = find.byKey(const Key('paint-canvas'));
       final coinsBefore = app.game.coins;
 
-      // too few strokes: no reward yet
+      // nothing colored yet: no reward
       await tester.tap(find.text('✅ Done'));
       await tester.pump();
       expect(app.game.coins, coinsBefore);
 
-      Future<void> drawStroke(int i) async {
-        final g = await tester.startGesture(
-          tester.getCenter(canvas) + Offset(-60.0 + i * 20, -20),
-        );
-        await g.moveBy(const Offset(40, 30));
-        await g.moveBy(const Offset(20, -10));
-        await g.up();
+      // big color buttons are there
+      expect(find.byKey(const ValueKey('color-Red')), findsOneWidget);
+      expect(find.byKey(const ValueKey('color-Blue')), findsOneWidget);
+
+      final box = tester.getRect(canvas);
+      Future<void> tapAll(String color) async {
+        await tester.tap(find.byKey(ValueKey('color-$color')));
+        await tester.pump();
+        // a fine grid of taps reaches every part of the picture
+        for (var y = 1.0; y < 100; y += 2.5) {
+          for (var x = 1.0; x < 100; x += 2.5) {
+            await tester.tapAt(
+              box.topLeft + Offset(x / 100 * box.width, y / 100 * box.height),
+            );
+          }
+        }
         await tester.pump();
       }
 
-      // four strokes are still not enough for a masterpiece
-      for (var i = 0; i < 4; i++) {
-        await drawStroke(i);
-      }
-      await tester.tap(find.text('✅ Done'));
+      // one part colored is not enough, and Undo takes it back
+      await tester.tapAt(box.center);
       await tester.pump();
-      expect(app.game.coins, coinsBefore);
-
-      // one drag is one stroke, so Undo takes back exactly that drag
-      await drawStroke(4);
       await tester.tap(find.text('↩️ Undo'));
       await tester.pump();
       await tester.tap(find.text('✅ Done'));
       await tester.pump();
-      expect(app.game.coins, coinsBefore, reason: 'undo left four strokes');
+      expect(app.game.coins, coinsBefore);
 
-      await drawStroke(4);
+      // every part colored: finished, and rewarded
+      await tapAll('Red');
       await tester.tap(find.text('✅ Done'));
       await tester.pump();
       expect(app.game.coins, coinsBefore + 4);
 
-      // finishing the same painting twice does not pay twice
+      // the next picture starts clean: Done pays nothing until it is colored too
       await tester.tap(find.text('✅ Done'));
       await tester.pump();
       expect(app.game.coins, coinsBefore + 4);

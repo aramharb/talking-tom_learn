@@ -104,7 +104,7 @@ class _MimoAppState extends State<MimoApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Mimo Learns',
+      title: 'WiggleGo',
       debugShowCheckedModeBanner: false,
       theme: mimoTheme(),
       navigatorKey: navigatorKey,

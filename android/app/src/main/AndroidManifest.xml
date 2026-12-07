@@ -16,7 +16,7 @@
     <uses-feature android:name="android.hardware.camera" android:required="false"/>
     <uses-feature android:name="android.hardware.camera.front" android:required="false"/>
     <application
-        android:label="Mimo Learns"
+        android:label="WiggleGo"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

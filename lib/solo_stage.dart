@@ -29,7 +29,14 @@ class SoloStage extends StatefulWidget {
   /// Called when the guide is touched, so a running joke or song can end. Returning true means the
   /// touch was used up (it stopped a song) and the guide should not chat as well.
   final bool Function()? onTouch;
-  const SoloStage(this.app, this.friend, this.controller, {super.key, this.expression, this.onTouch});
+  const SoloStage(
+    this.app,
+    this.friend,
+    this.controller, {
+    super.key,
+    this.expression,
+    this.onTouch,
+  });
 
   /// How much wider than the screen the drawing is.
   static const zoom = 1.45;
@@ -44,8 +51,12 @@ class SoloStage extends StatefulWidget {
   State<SoloStage> createState() => _SoloStageState();
 }
 
-class _SoloStageState extends State<SoloStage> with SingleTickerProviderStateMixin {
-  late final AnimationController _clock = AnimationController(vsync: this, duration: const Duration(seconds: 1))..repeat();
+class _SoloStageState extends State<SoloStage>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _clock = AnimationController(
+    vsync: this,
+    duration: const Duration(seconds: 1),
+  )..repeat();
   final Random _rnd = Random();
 
   @override
@@ -60,7 +71,13 @@ class _SoloStageState extends State<SoloStage> with SingleTickerProviderStateMix
     final now = DuoController.now();
     final spec = ToonSpecs.of(_f.toon);
     // the guide is the only one who talks, so any speech moves its mouth
-    final s = toonStateFor(0, widget.controller.poseAt(0, now, spec), spec, now, talking: widget.app.voice.speaking);
+    final s = toonStateFor(
+      0,
+      widget.controller.poseAt(0, now, spec),
+      spec,
+      now,
+      talking: widget.app.voice.speaking,
+    );
     final face = widget.expression?.value;
     if (face != null) mirrorInto(s, face, now);
     // after a slap: cross eyebrows and a tense, trembling body (the same look as an angry face)
@@ -92,16 +109,28 @@ class _SoloStageState extends State<SoloStage> with SingleTickerProviderStateMix
     _say(flopLines[_rnd.nextInt(flopLines.length)]);
   }
 
-  /// Tap on the face: the head snaps sideways, the eyes turn angry and the guide says "hmph".
+  int _lastFaceLine = -1;
+
+  /// Tap on the face: the head snaps sideways at once (same frame) and the guide answers with a
+  /// short friendly line. Taps during the reaction are ignored, so nothing piles up.
   void _slap() {
+    if (widget.controller.angerAt(DuoController.now()) > 0 ||
+        widget.app.voice.speaking)
+      return;
     widget.onTouch?.call();
     if (!widget.controller.gesture(Moves.slap, angry: true)) return;
     HapticFeedback.heavyImpact();
-    widget.app.voice.say('Hmph!', pitch: 0.7, rate: 0.7);
+    var i = _rnd.nextInt(faceTapLines.length);
+    if (i == _lastFaceLine) i = (i + 1) % faceTapLines.length;
+    _lastFaceLine = i;
+    _say(faceTapLines[i]);
   }
 
   void _say(String text) {
-    widget.app.voice.sayStyled(text, VoiceStyles.resolve(widget.app.game.voicesFor(_f.id)));
+    widget.app.voice.sayStyled(
+      text,
+      VoiceStyles.resolve(widget.app.game.voicesFor(_f.id)),
+    );
   }
 
   void _tap() {
@@ -121,66 +150,82 @@ class _SoloStageState extends State<SoloStage> with SingleTickerProviderStateMix
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(builder: (context, c) {
-      final w = c.maxWidth, h = c.maxHeight;
-      final side = max(w * SoloStage.zoom, h * 1.05);
-      // the head sits near the top of the stage; feet, wings and arms run off the screen
-      final left = (w - side) / 2;
-      final top = h * 0.08 - side * 0.08;
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapUp: (d) {
-          final x = (d.localPosition.dx - left) / side * 1000;
-          final y = (d.localPosition.dy - top) / side * 1000;
-          if (SoloStage.faceAt(_f.toon, x, y)) {
-            _slap();
-          } else {
-            _tap();
-          }
-        },
-        onLongPress: _dance,
-        onVerticalDragEnd: (d) {
-          final v = d.primaryVelocity ?? 0;
-          if (v < -450) {
-            _jump();
-          } else if (v > 450) {
-            _flop();
-          }
-        },
-        child: Stack(clipBehavior: Clip.hardEdge, children: [
-          Positioned(
-            left: left,
-            top: top,
-            width: side,
-            height: side,
-            child: ToonCharacter(toon: _f.toon, size: side, clock: _clock, stateOf: _stateOf, outfit: widget.app.game.outfitOf(_f.id)),
+    return LayoutBuilder(
+      builder: (context, c) {
+        final w = c.maxWidth, h = c.maxHeight;
+        final side = max(w * SoloStage.zoom, h * 1.05);
+        // the head sits near the top of the stage; feet, wings and arms run off the screen
+        final left = (w - side) / 2;
+        final top = h * 0.08 - side * 0.08;
+        return GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapUp: (d) {
+            final x = (d.localPosition.dx - left) / side * 1000;
+            final y = (d.localPosition.dy - top) / side * 1000;
+            if (SoloStage.faceAt(_f.toon, x, y)) {
+              _slap();
+            } else {
+              _tap();
+            }
+          },
+          onLongPress: _dance,
+          onVerticalDragEnd: (d) {
+            final v = d.primaryVelocity ?? 0;
+            if (v < -450) {
+              _jump();
+            } else if (v > 450) {
+              _flop();
+            }
+          },
+          child: Stack(
+            clipBehavior: Clip.hardEdge,
+            children: [
+              Positioned(
+                left: left,
+                top: top,
+                width: side,
+                height: side,
+                child: ToonCharacter(
+                  toon: _f.toon,
+                  size: side,
+                  clock: _clock,
+                  stateOf: _stateOf,
+                  outfit: widget.app.game.outfitOf(_f.id),
+                ),
+              ),
+              // name tag and a voice button
+              Positioned(
+                left: 12,
+                bottom: 10,
+                child: GlossyButton(
+                  '🗣️',
+                  () => showVoiceSheet(context, widget.app, _f),
+                  size: 44,
+                  color: _f.color,
+                ),
+              ),
+              Positioned(
+                top: 0,
+                left: 0,
+                right: 0,
+                child: ListenableBuilder(
+                  listenable: widget.controller,
+                  builder: (_, _) {
+                    final m = widget.controller.move;
+                    if (m == null) return const SizedBox.shrink();
+                    return Center(
+                      child: MChip(
+                        '${m.emoji} ${m.name}!',
+                        bg: const Color(0xFFFFF59D),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
-          // name tag and a voice button
-          Positioned(
-            left: 12,
-            bottom: 10,
-            child: GlossyButton(
-              '🗣️',
-              () => showVoiceSheet(context, widget.app, _f),
-              size: 44,
-              color: _f.color,
-            ),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            child: ListenableBuilder(
-              listenable: widget.controller,
-              builder: (_, _) {
-                final m = widget.controller.move;
-                if (m == null) return const SizedBox.shrink();
-                return Center(child: MChip('${m.emoji} ${m.name}!', bg: const Color(0xFFFFF59D)));
-              },
-            ),
-          ),
-        ]),
-      );
-    });
+        );
+      },
+    );
   }
 }

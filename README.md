@@ -1,4 +1,4 @@
-# 🐱 Mimo Learns — a Talking-Tom-style educational app (Flutter, Android)
+# 🐱 WiggleGo — a Talking-Tom-style educational app (Flutter, Android)
 
 Mimo is a talking teacher cat. Kids look after him (feed, play, dress up, put him to bed) and
 **learn by doing it**: every correct answer earns coins, XP and food for Mimo.

@@ -31,20 +31,28 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   }
 
-  for (final s in [Subject.math, Subject.science, Subject.language, Subject.counting, Subject.clock]) {
+  for (final s in [
+    Subject.math,
+    Subject.science,
+    Subject.language,
+    Subject.counting,
+    Subject.clock,
+  ]) {
     testWidgets('quiz ${s.name} renders at every difficulty', (tester) async {
       final app = await setup(tester);
-      for (var d = 1; d <= 3; d++) {
-        app.game.difficulty = d;
+      for (var d = 0; d < 3; d++) {
+        app.game.setTier(d);
         await show(tester, app, QuizScreen(app, s));
       }
     });
   }
 
-  testWidgets('spelling, memory, echo, story, shop, trophies, parent render', (tester) async {
+  testWidgets('spelling, memory, echo, story, shop, trophies, parent render', (
+    tester,
+  ) async {
     final app = await setup(tester);
-    for (var d = 1; d <= 3; d++) {
-      app.game.difficulty = d;
+    for (var d = 0; d < 3; d++) {
+      app.game.setTier(d);
       await show(tester, app, SpellingScreen(app));
       await show(tester, app, MemoryScreen(app));
     }
@@ -57,34 +65,44 @@ void main() {
 
   testWidgets('spelling can be solved', (tester) async {
     final app = await setup(tester);
-    app.game.difficulty = 1;
-    await tester.pumpWidget(MaterialApp(theme: mimoTheme(), home: SpellingScreen(app)));
+    tester.view.physicalSize = const Size(
+      1080,
+      4200,
+    ); // tall enough to see every button
+    app.game.setTier(0); // easy: choose the word that goes with the picture
+    await tester.pumpWidget(
+      MaterialApp(theme: mimoTheme(), home: SpellingScreen(app)),
+    );
     await tester.pump(const Duration(milliseconds: 400));
-    // find the target word through the hint button: cost 2 coins per letter
-    final before = app.game.coins;
-    // (the group is chosen at random, so the word may be short or long: hint until it is solved)
-    for (var i = 0; i < 9; i++) {
-      final hint = find.textContaining('💡 Hint');
-      if (hint.evaluate().isEmpty ||
-          find.textContaining('Next word').evaluate().isNotEmpty ||
-          find.textContaining('Finish').evaluate().isNotEmpty) {
-        break;
-      }
-      await tester.tap(hint);
+    expect(find.byKey(const ValueKey('spell-picture')), findsOneWidget);
+    // a wrong word is just crossed out, the right one solves it
+    for (
+      var i = 0;
+      i < 4 && find.byKey(const ValueKey('spell-solved')).evaluate().isEmpty;
+      i++
+    ) {
+      await tester.tap(find.byKey(ValueKey('spell-option-$i')));
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(before, greaterThan(0));
-    expect(find.textContaining('Next word').evaluate().isNotEmpty || find.textContaining('Finish').evaluate().isNotEmpty, isTrue);
+    expect(find.byKey(const ValueKey('spell-solved')), findsOneWidget);
+    expect(
+      find.textContaining('Next picture').evaluate().isNotEmpty ||
+          find.textContaining('Finish').evaluate().isNotEmpty,
+      isTrue,
+    );
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });
 
   testWidgets('shop purchase works', (tester) async {
     final app = await setup(tester);
-    await tester.pumpWidget(MaterialApp(theme: mimoTheme(), home: ShopScreen(app)));
+    await tester.pumpWidget(
+      MaterialApp(theme: mimoTheme(), home: ShopScreen(app)),
+    );
     await tester.pump(const Duration(milliseconds: 300));
     app.game.food = 50;
-    await tester.tap(find.text('Buy 5🪙').first);
+    await tester.ensureVisible(find.text('Get 5🪙').first);
+    await tester.tap(find.text('Get 5🪙').first);
     await tester.pump(const Duration(milliseconds: 200));
     expect(app.game.count('buy'), 1);
     expect(app.game.food, 75); // Tasty Fish: +25 food
@@ -98,26 +116,53 @@ void main() {
     addTearDown(tester.view.reset);
     final cats = <Widget>[];
     final looks = [
-      (Mood.normal, '', '', ''), (Mood.happy, 'crown', '', 'bow'), (Mood.sad, '', '', ''),
-      (Mood.sleep, '', '', ''), (Mood.dizzy, '', '', ''), (Mood.listen, 'cap', 'sun', ''),
-      (Mood.dance, 'party', '', ''), (Mood.yawn, '', 'round', ''), (Mood.sneeze, 'grad', '', 'tie'),
-      (Mood.purr, '', '', ''), (Mood.wave, '', '', ''), (Mood.think, '', 'round', 'bow'),
+      (Mood.normal, '', '', ''),
+      (Mood.happy, 'crown', '', 'bow'),
+      (Mood.sad, '', '', ''),
+      (Mood.sleep, '', '', ''),
+      (Mood.dizzy, '', '', ''),
+      (Mood.listen, 'cap', 'sun', ''),
+      (Mood.dance, 'party', '', ''),
+      (Mood.yawn, '', 'round', ''),
+      (Mood.sneeze, 'grad', '', 'tie'),
+      (Mood.purr, '', '', ''),
+      (Mood.wave, '', '', ''),
+      (Mood.think, '', 'round', 'bow'),
     ];
     for (final l in looks) {
-      cats.add(SizedBox(
-        width: 240,
-        height: 300,
-        child: MimoCat(mood: l.$1, talking: l.$1 == Mood.eat, fur: Catalog.furColor('orange'), hat: l.$2, glass: l.$3, neck: l.$4),
-      ));
+      cats.add(
+        SizedBox(
+          width: 240,
+          height: 300,
+          child: MimoCat(
+            mood: l.$1,
+            talking: l.$1 == Mood.eat,
+            fur: Catalog.furColor('orange'),
+            hat: l.$2,
+            glass: l.$3,
+            neck: l.$4,
+          ),
+        ),
+      );
     }
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        backgroundColor: const Color(0xFFFFF3E0),
-        body: Center(child: RepaintBoundary(key: const Key('sheet'), child: Wrap(children: cats))),
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          backgroundColor: const Color(0xFFFFF3E0),
+          body: Center(
+            child: RepaintBoundary(
+              key: const Key('sheet'),
+              child: Wrap(children: cats),
+            ),
+          ),
+        ),
       ),
-    ));
+    );
     await tester.pump(const Duration(milliseconds: 350));
-    await expectLater(find.byKey(const Key('sheet')), matchesGoldenFile('goldens/mimo_moods.png'));
+    await expectLater(
+      find.byKey(const Key('sheet')),
+      matchesGoldenFile('goldens/mimo_moods.png'),
+    );
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });

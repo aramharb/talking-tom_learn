@@ -79,7 +79,7 @@ class TalkBack extends ChangeNotifier {
     final rec = _rec ??= AudioRecorder();
     try {
       if (!await rec.hasPermission()) {
-        error = 'Please allow the microphone (Settings → Apps → Mimo Learns → Permissions).';
+        error = 'Please allow the microphone (Settings → Apps → WiggleGo → Permissions).';
         notifyListeners();
         return false;
       }

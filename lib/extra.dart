@@ -14,7 +14,7 @@ import 'widgets.dart';
 // ===================================================================================
 // Stories: Mimo reads aloud while each word lights up, so kids can follow along.
 // ===================================================================================
-class StoryScreen extends StatefulWidget {
+class StoryScreen extends StatefulWidget implements LearningScreen {
   final AppCtx app;
   const StoryScreen(this.app, {super.key});
   @override

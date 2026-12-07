@@ -9,6 +9,7 @@ import 'friends.dart';
 import 'game_state.dart';
 import 'games.dart';
 import 'paint_screen.dart';
+import 'pattern_game.dart';
 import 'penalty.dart';
 import 'quiz.dart';
 import 'toon.dart';
@@ -122,6 +123,7 @@ Widget skillScreen(Skill s, AppCtx app) => switch (s) {
   Skill.echo => EchoScreen(app),
   Skill.stories => StoryScreen(app),
   Skill.painting => PaintScreen(app),
+  Skill.patterns => PatternScreen(app),
   Skill.penalty => PenaltyScreen(app),
   _ => QuizScreen(app, _quizSubjects[s]!),
 };

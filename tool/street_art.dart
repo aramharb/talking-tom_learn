@@ -347,10 +347,10 @@ String irisOf(String a, String b, String c) =>
     rad('iris', [(0, a), (0.55, b), (1, c)], cy: 0.35, r: 0.65);
 
 /// Rings of sound (the cat's echo) as arcs on both sides of the head.
-String echoRing(double r, double opacity) {
+String echoRing(double r, double opacity, {double cy = 330}) {
   final c = cos(26 * pi / 180) * r, s = sin(26 * pi / 180) * r;
-  return '<g><path d="M${_n(500 + c)},${_n(330 - s)} A$r,$r 0 0 1 ${_n(500 + c)},${_n(330 + s)} '
-      'M${_n(500 - c)},${_n(330 + s)} A$r,$r 0 0 1 ${_n(500 - c)},${_n(330 - s)}" '
+  return '<g><path d="M${_n(500 + c)},${_n(cy - s)} A$r,$r 0 0 1 ${_n(500 + c)},${_n(cy + s)} '
+      'M${_n(500 - c)},${_n(cy + s)} A$r,$r 0 0 1 ${_n(500 - c)},${_n(cy - s)}" '
       'fill="none" stroke="#6f84ff" stroke-opacity="$opacity" stroke-width="15" stroke-linecap="round"/></g>';
 }
 

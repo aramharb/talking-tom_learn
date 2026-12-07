@@ -216,7 +216,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   Future<void> _line(String text, {double? pitch, double rate = 0.95}) {
     final id = app.game.mainFriend;
     if (id == null) return app.voice.sayWait(text, pitch: pitch, rate: rate);
-    return app.voice.sayStyled(text, VoiceStyles.resolve(app.game.voicesFor(id)));
+    return app.voice.sayStyled(
+      text,
+      VoiceStyles.resolve(app.game.voicesFor(id)),
+    );
   }
 
   /// A laugh: the little hop of the guide, or Mimo's happy face.
@@ -242,7 +245,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     await _wait(300);
     if (!alive()) return;
     _laugh();
-    await _line(Content.pick(['Hehehe!', 'Ha ha ha, get it?', 'Hee hee, that one gets me every time!']), pitch: 1.9);
+    await _line(
+      Content.pick([
+        'Hehehe!',
+        'Ha ha ha, get it?',
+        'Hee hee, that one gets me every time!',
+      ]),
+      pitch: 1.9,
+    );
   });
 
   /// Asks a riddle, waits quietly so the child can guess, then gives the answer with a laugh.
@@ -332,22 +342,40 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   void _onJump() {
     if (app.game.sleeping) return;
     _cancelRoutine();
-    app.voice.say(jumpLines[_rnd.nextInt(jumpLines.length)], pitch: 1.9, rate: 0.9);
+    app.voice.say(
+      jumpLines[_rnd.nextInt(jumpLines.length)],
+      pitch: 1.9,
+      rate: 0.9,
+    );
   }
 
   /// Swipe down: Mimo flops on the ground.
   void _onFlop() {
     if (app.game.sleeping) return;
     _cancelRoutine();
-    app.voice.say(flopLines[_rnd.nextInt(flopLines.length)], pitch: 1.5, rate: 0.85);
+    app.voice.say(
+      flopLines[_rnd.nextInt(flopLines.length)],
+      pitch: 1.5,
+      rate: 0.85,
+    );
   }
 
-  /// A tap on the face: Mimo is cross, as if slapped, and says "hmph".
+  int _lastFaceTapMs = 0;
+  int _lastFaceLine = -1;
+
+  /// A tap on the face: Mimo reacts at once and answers with a short friendly line. Taps while the
+  /// reaction is still running are ignored.
   void _onFaceTap() {
     if (app.game.sleeping) return;
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (now - _lastFaceTapMs < 2400 || app.voice.speaking) return;
+    _lastFaceTapMs = now;
     _cancelRoutine();
     _react(Mood.angry, 2400);
-    app.voice.say('Hmph!', pitch: 0.7, rate: 0.7);
+    var i = _rnd.nextInt(faceTapLines.length);
+    if (i == _lastFaceLine) i = (i + 1) % faceTapLines.length;
+    _lastFaceLine = i;
+    app.voice.say(faceTapLines[i], pitch: 1.3, rate: 0.9);
   }
 
   /// A quick swipe across the face: he is hurt and stays sad until he is fed.
@@ -397,7 +425,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   /// The 🎤 echo: records the child and plays the same sound back in the guide's voice. No words
   /// are recognised, so it works in any language without a speech pack.
-  late final TalkBack _talk = TalkBack(busy: () => app.voice.speaking && !_lipSyncing);
+  late final TalkBack _talk = TalkBack(
+    busy: () => app.voice.speaking && !_lipSyncing,
+  );
 
   /// True while the guide's mouth is moving to a talk-back playback (not real speech).
   bool _lipSyncing = false;
@@ -498,14 +528,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final allowed = await _talk.allowed();
     if (!mounted) return;
     if (!allowed) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
-        content: Text('Please allow the microphone (Settings → Apps → Mimo Learns → Permissions).'),
-      ));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            'Please allow the microphone (Settings → Apps → WiggleGo → Permissions).',
+          ),
+        ),
+      );
       return;
     }
     app.voice.stop(); // the guide must not be heard and repeated
     final g = app.game;
-    if (g.sleeping) g.setSleeping(false); // wakes up quietly, without a "good morning"
+    if (g.sleeping)
+      g.setSleeping(false); // wakes up quietly, without a "good morning"
     final guide = Friends.byId(g.mainFriend ?? 'owl');
     setState(() => micOn = true);
     _talk.onPlay = (_) {
@@ -519,7 +554,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       if (_talk.on) unawaited(_talk.stop());
       setState(() => micOn = false);
       if (!ok) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(_talk.error)));
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(_talk.error)));
       }
     }
     // (nothing is said when the 🎤 goes on: the guide only ever repeats the child's own voice, and
@@ -595,7 +631,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       VoiceStyles.resolve(app.game.voicesFor(guide.id)),
     );
   }
-
 
   // ---------------- idle behaviour ----------------
 
@@ -743,10 +778,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final baseMood = g.sleeping
           ? Mood.sleep
           : ((g.hurt || g.food < 25 || g.joy < 20) ? Mood.sad : Mood.normal);
-      final listening = _talk.state == TalkState.waiting || _talk.state == TalkState.hearing;
+      final listening =
+          _talk.state == TalkState.waiting || _talk.state == TalkState.hearing;
       final mood =
           moodOverride ??
-          (((ear.listening || listening) && !g.sleeping) ? Mood.listen : baseMood);
+          (((ear.listening || listening) && !g.sleeping)
+              ? Mood.listen
+              : baseMood);
 
       // the 🎤 works silently; a short note says what it is doing
       final heard = switch (_talk.state) {
@@ -865,7 +903,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                                         color: Colors.yellowAccent,
                                         fontSize: 11,
                                         fontWeight: FontWeight.w700,
-                                        shadows: [Shadow(color: Color(0xFF000000), blurRadius: 3)],
+                                        shadows: [
+                                          Shadow(
+                                            color: Color(0xFF000000),
+                                            blurRadius: 3,
+                                          ),
+                                        ],
                                       ),
                                     ),
                                   ),

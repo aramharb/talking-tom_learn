@@ -24,5 +24,5 @@ jobs:
       - run: flutter build apk --debug
       - uses: actions/upload-artifact@v4
         with:
-          name: MimoLearns-flutter-debug-apk
+          name: WiggleGo-flutter-debug-apk
           path: build/app/outputs/flutter-apk/app-debug.apk

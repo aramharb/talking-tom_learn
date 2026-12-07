@@ -11,6 +11,18 @@ const jumpLines = [
   'Wahoo! Hi, sky! Hehe! Do it again, do it again!',
 ];
 
+/// What a character says when its face is tapped: short, friendly and easy for a voice to read
+/// smoothly (a bare "Hmph" is read letter by letter). One is picked at random, never twice in a row.
+const faceTapLines = [
+  'Hey! That tickles!',
+  'Oh! Hello there, friend!',
+  'Hehe, that is my nose!',
+  'Boop! Gentle taps, please!',
+  'Ha ha! You got me!',
+  'Oopsie! Tickle, tickle!',
+  'Yikes! That was a surprise!',
+];
+
 /// What a character says when swiped down (a flop on the ground).
 const flopLines = [
   'Oof! Ha ha! Splat! I am a pancake now!',
@@ -53,23 +65,23 @@ class FunPools {
 
   /// [setup, punchline]
   static List<List<String>> jokes(int band) => switch (band) {
-        0 => _jokes0,
-        2 => _jokes2,
-        _ => kJokes,
-      };
+    0 => _jokes0,
+    2 => _jokes2,
+    _ => kJokes,
+  };
 
   /// [riddle, answer]
   static List<List<String>> riddles(int band) => switch (band) {
-        0 => _riddles0,
-        2 => _riddles2,
-        _ => kRiddles,
-      };
+    0 => _riddles0,
+    2 => _riddles2,
+    _ => kRiddles,
+  };
 
   static List<Song> songs(int band) => switch (band) {
-        0 => _songs0,
-        2 => _songs2,
-        _ => _songs1,
-      };
+    0 => _songs0,
+    2 => _songs2,
+    _ => _songs1,
+  };
 
   static const _jokes0 = [
     ['What do you call a sleeping dinosaur?', 'A dino-snore!'],
@@ -84,19 +96,31 @@ class FunPools {
   ];
 
   static const _jokes2 = [
-    ['Why did the scarecrow win a prize?', 'Because he was outstanding in his field!'],
+    [
+      'Why did the scarecrow win a prize?',
+      'Because he was outstanding in his field!',
+    ],
     ['What do you call cheese that is not yours?', 'Nacho cheese!'],
     ['Why can\'t you trust an atom?', 'Because they make up everything!'],
     ['What has ears but cannot hear?', 'A cornfield!'],
-    ['Why was the equal sign so humble?', 'Because it knew it was not less than or greater than anyone!'],
+    [
+      'Why was the equal sign so humble?',
+      'Because it knew it was not less than or greater than anyone!',
+    ],
     ['How does the Moon cut his hair?', 'Eclipse it!'],
     ['Why did the computer go to the doctor?', 'Because it had a virus!'],
     ['What kind of music do planets like?', 'Neptunes!'],
-    ['Why did the student eat his homework?', 'Because the teacher said it was a piece of cake!'],
+    [
+      'Why did the student eat his homework?',
+      'Because the teacher said it was a piece of cake!',
+    ],
   ];
 
   static const _riddles0 = [
-    ['I am yellow and I shine in the sky in the daytime. What am I?', 'The sun!'],
+    [
+      'I am yellow and I shine in the sky in the daytime. What am I?',
+      'The sun!',
+    ],
     ['I have four legs and I say woof. What am I?', 'A dog!'],
     ['You peel me and monkeys love me. What am I?', 'A banana!'],
     ['I am white, I am cold, and I fall in the winter. What am I?', 'Snow!'],

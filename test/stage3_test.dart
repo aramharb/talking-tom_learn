@@ -63,7 +63,10 @@ void main() {
     });
 
     test('easy math questions come with a trick', () {
-      final qs = [for (var g = 0; g < 4; g++) ...Content.groupRound(Subject.math, g, 'en', band: 0)];
+      final qs = [
+        for (var g = 0; g < 4; g++)
+          ...Content.groupRound(Subject.math, g, 'en', band: 0),
+      ];
       expect(qs.where((q) => q.trick != null), isNotEmpty);
     });
   });
@@ -73,45 +76,83 @@ void main() {
       for (final s in kSpellWords) {
         final clue = kSpellClues[s.word];
         expect(clue, isNotNull, reason: s.word);
-        expect(clue!.toLowerCase().contains(s.word), isFalse, reason: '${s.word}: $clue');
+        expect(
+          clue!.toLowerCase().contains(s.word),
+          isFalse,
+          reason: '${s.word}: $clue',
+        );
       }
     });
   });
 
-  testWidgets('spelling hides the word and fills the blanks as you type', (tester) async {
-    final app = await setup(tester);
-    await tester.pumpWidget(MaterialApp(theme: mimoTheme(), home: SpellingScreen(app)));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.text('❓'), findsOneWidget);
-    expect(find.byKey(const ValueKey('spell-clue')), findsOneWidget);
-    await tester.tap(find.text('💡 Hint')); // the first hint is free: the first letter
-    await tester.pump(const Duration(milliseconds: 100));
-    final first = find.descendant(of: find.byKey(const ValueKey('blank-0')), matching: find.byType(Text));
-    expect((tester.widget(first) as Text).data, isNotEmpty);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 3)); // (the speech bubble hides 1.2 s after talking)
-  });
+  testWidgets(
+    'spelling shows a picture and builds the word from letter tiles (medium)',
+    (tester) async {
+      final app = await setup(tester);
+      tester.view.physicalSize = const Size(
+        1080,
+        4200,
+      ); // tall enough to see every button
+      for (final group in app.game.tierGroups(0)) { app.game.saveStars(Subject.spelling, group, 3); }
+      await tester.pumpWidget(
+        MaterialApp(theme: mimoTheme(), home: SpellingScreen(app)),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.byKey(const ValueKey('spell-picture')), findsOneWidget);
+      expect(find.byKey(const ValueKey('spell-slot-0')), findsOneWidget);
+      expect(find.byKey(const ValueKey('spell-tile-0')), findsOneWidget);
+      // tapping a tile puts its letter in the first empty box
+      await tester.tap(find.byKey(const ValueKey('spell-tile-0')));
+      await tester.pump(const Duration(milliseconds: 100));
+      final first = find.descendant(
+        of: find.byKey(const ValueKey('spell-slot-0')),
+        matching: find.byType(Text),
+      );
+      expect((tester.widget(first) as Text).data, isNotEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(
+        const Duration(seconds: 3),
+      ); // (the speech bubble hides 1.2 s after talking)
+    },
+  );
 
   testWidgets('the math picture counts and ends on the total', (tester) async {
     final app = await setup(tester);
     var done = false;
-    await tester.pumpWidget(MaterialApp(
-      theme: mimoTheme(),
-      home: Scaffold(body: SingleChildScrollView(child: MathTrickView(app, MathTrick.parse('7 + 5')!, onDone: () => done = true))),
-    ));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: mimoTheme(),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: MathTrickView(
+              app,
+              MathTrick.parse('7 + 5')!,
+              onDone: () => done = true,
+            ),
+          ),
+        ),
+      ),
+    );
     for (var i = 0; i < 80 && !done; i++) {
       await tester.pump(const Duration(milliseconds: 500));
     }
     expect(done, isTrue);
-    expect((tester.widget(find.byKey(const ValueKey('math-trick-total'))) as Text).data, '12');
+    expect(
+      (tester.widget(
+        find.byKey(const ValueKey('math-trick-total')),
+      ) as Text).data,
+      '12',
+    );
     await tester.pumpWidget(const SizedBox());
-    await tester.pump(const Duration(seconds: 3)); // (the speech bubble hides 1.2 s after talking)
+    await tester.pump(
+      const Duration(seconds: 3),
+    ); // (the speech bubble hides 1.2 s after talking)
   });
 
-  test('age bands choose the difficulty and never go above medium', () {
+  test('age bands choose the difficulty and include hard', () {
     for (var g = 0; g < Content.groups; g++) {
       for (var band = 0; band < 3; band++) {
-        expect(Content.bandLevel(g, band), inInclusiveRange(1, 2));
+        expect(Content.bandLevel(g, band), inInclusiveRange(1, 3));
       }
     }
     expect(Content.bandLevel(0, 0), 1);

@@ -43,22 +43,23 @@ class _GlossyButtonState extends State<GlossyButton> {
       onTapUp: (_) => setState(() => _down = false),
       onTap: widget.onTap,
       child: AnimatedScale(
-        scale: _down ? 0.9 : 1,
-        duration: const Duration(milliseconds: 90),
+        scale: _down && !MediaQuery.disableAnimationsOf(context) ? 0.9 : 1,
+        duration: Duration(milliseconds: _down ? 90 : 260),
+        curve: _down ? Curves.easeOut : Curves.easeOutBack,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Container(
             width: s,
             height: s,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: _shade(c, -0.32), width: s * 0.055),
+              border: Border.all(color: _shade(c, -0.18), width: s * 0.055),
               gradient: RadialGradient(
                 center: const Alignment(-0.3, -0.5),
                 radius: 1.0,
                 colors: [_shade(c, 0.28), c, _shade(c, -0.14)],
                 stops: const [0, 0.55, 1],
               ),
-              boxShadow: const [BoxShadow(color: Color(0x59000000), blurRadius: 7, offset: Offset(0, 4))],
+              boxShadow: kSoftShadow,
             ),
             child: Stack(alignment: Alignment.center, children: [
               // glossy highlight

@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'adaptive.dart';
 import 'cat_gear.dart';
 import 'content.dart';
 import 'data.dart';
@@ -13,8 +14,17 @@ import 'voices.dart';
 class ShopItem {
   final String id, slot, name, emoji;
   final int price, food, energy, joy, smarts;
-  const ShopItem(this.id, this.slot, this.name, this.emoji, this.price,
-      {this.food = 0, this.energy = 0, this.joy = 0, this.smarts = 0});
+  const ShopItem(
+    this.id,
+    this.slot,
+    this.name,
+    this.emoji,
+    this.price, {
+    this.food = 0,
+    this.energy = 0,
+    this.joy = 0,
+    this.smarts = 0,
+  });
   bool get consumable => slot == 'food' || slot == 'toy';
 }
 
@@ -28,7 +38,15 @@ class Catalog {
     ShopItem('fish', 'food', 'Tasty Fish', '🐟', 5, food: 25),
     ShopItem('cake', 'food', 'Birthday Cake', '🍰', 12, food: 40, joy: 15),
     ShopItem('milk', 'food', 'Warm Milk', '🥛', 6, food: 10, energy: 30),
-    ShopItem('brainfood', 'food', 'Brain Berries', '🫐', 10, food: 15, smarts: 25),
+    ShopItem(
+      'brainfood',
+      'food',
+      'Brain Berries',
+      '🫐',
+      10,
+      food: 15,
+      smarts: 25,
+    ),
     ShopItem('ball', 'toy', 'Bouncy Ball', '⚽', 8, joy: 35),
     ShopItem('book', 'toy', 'Picture Book', '📚', 10, joy: 20, smarts: 15),
     ShopItem('cap', 'hat', 'Red Cap', '🧢', 30),
@@ -48,14 +66,14 @@ class Catalog {
   ];
 
   static Color furColor(String id) => switch (id) {
-        'orange' => const Color(0xFFFFA726),
-        'gray' => const Color(0xFF9AA0A6),
-        'white' => const Color(0xFFF5F5F5),
-        'black' => const Color(0xFF424242),
-        'pink' => const Color(0xFFF48FB1),
-        'blue' => const Color(0xFF64B5F6),
-        _ => const Color(0xFF9AA0A6),
-      };
+    'orange' => const Color(0xFFFFA726),
+    'gray' => const Color(0xFF9AA0A6),
+    'white' => const Color(0xFFF5F5F5),
+    'black' => const Color(0xFF424242),
+    'pink' => const Color(0xFFF48FB1),
+    'blue' => const Color(0xFF64B5F6),
+    _ => const Color(0xFF9AA0A6),
+  };
 }
 
 /// Everything about the player and the pet. Persisted with SharedPreferences.
@@ -63,7 +81,7 @@ class GameState extends ChangeNotifier {
   final SharedPreferences sp;
 
   String name;
-  int coins, xp, food, energy, joy, smarts, streak, todayCorrect, difficulty, dailyGoal;
+  int coins, xp, food, energy, joy, smarts, streak, todayCorrect, dailyGoal;
   bool goalClaimed, sound;
   String targetLang, hat, glass, neck, body, face, fur;
 
@@ -86,18 +104,48 @@ class GameState extends ChangeNotifier {
 
   /// 0 = ages 4 to 6, 1 = 7 to 9, 2 = 10 to 12. Without an age the middle band is used.
   int get ageBand => switch (age) {
-        null => 1,
-        < 7 => 0,
-        < 10 => 1,
-        _ => 2,
-      };
+    null => 1,
+    < 7 => 0,
+    < 10 => 1,
+    _ => 2,
+  };
 
   void setAge(int years) {
     age = years.clamp(4, 12);
-    // the old Parent Zone difficulty follows the age band
-    difficulty = ageBand + 1;
     save();
     notifyListeners();
+  }
+
+  /// The age slices of the games: 4 to 6, 7 to 9 and 10 to 12 (within each one: Easy, Medium, Hard).
+  static const ageBandNames = ['4-6', '7-9', '10-12'];
+
+  /// Switches to an age slice at any time (the age is set to the middle of the slice).
+  void setAgeBand(int band) => setAge(const [5, 8, 11][band.clamp(0, 2)]);
+
+  /// Whether the first-use hint [id] (see howto.dart) was already shown and dismissed.
+  bool howToSeen(String id) => count('howto_$id') > 0;
+
+  void markHowTo(String id) {
+    counters['n_howto_$id'] = 1;
+    save();
+  }
+
+  /// Watches how the child is doing, to offer help (see adaptive.dart). Not saved.
+  final AdaptiveTracker adaptive = AdaptiveTracker();
+
+  /// Records an answer for the adaptive difficulty. When the child has been struggling for a while
+  /// it returns a short, friendly message to show (and may move the level one step down); it
+  /// returns null while all is well.
+  String? coach(Subject s, bool ok, int responseMs) {
+    final advice = adaptive.record(s.name, ok, responseMs);
+    switch (advice) {
+      case Advice.none:
+        return null;
+      case Advice.hint:
+        return Content.pick(CoachWords.hint);
+      case Advice.easier:
+        return Content.pick(CoachWords.hint);
+    }
   }
 
   /// Whether a grown-up allowed the camera and microphone to work in the background (so the guide
@@ -105,6 +153,7 @@ class GameState extends ChangeNotifier {
   bool? senseConsent;
   double pitch;
   Set<String> owned, unlocked;
+
   /// Day numbers (see [today]) of the last feeding, bath and spin. They drive the daily cooldowns.
   int lastFeedDay, feedStreak, lastBathDay, lastSpinDay;
 
@@ -131,44 +180,44 @@ class GameState extends ChangeNotifier {
   int shakeKey = 0;
 
   GameState._(this.sp)
-      : name = sp.getString('name') ?? 'Mimo',
-        coins = sp.getInt('coins') ?? 20,
-        xp = sp.getInt('xp') ?? 0,
-        food = sp.getInt('food') ?? 70,
-        energy = sp.getInt('energy') ?? 80,
-        joy = sp.getInt('joy') ?? 70,
-        hurt = sp.getBool('hurt') ?? false,
-        smarts = sp.getInt('smarts') ?? 30,
-        streak = sp.getInt('streak') ?? 0,
-        todayCorrect = sp.getInt('todayCorrect') ?? 0,
-        goalClaimed = sp.getBool('goalClaimed') ?? false,
-        sound = sp.getBool('sound') ?? true,
-        difficulty = sp.getInt('difficulty') ?? 1,
-        targetLang = sp.getString('targetLang') ?? 'fr',
-        mainFriend = sp.getString('mainFriend'),
-        setupDone = sp.getBool('setupDone') ?? false,
-        age = sp.getInt('age'),
-        storyTrans = sp.getString('storyTrans') ?? 'ar',
-        remindersOn = sp.getBool('remindersOn') ?? true,
-        reminderAsked = sp.getBool('reminderAsked') ?? false,
-        reminderAllowed = sp.getBool('reminderAllowed') ?? false,
-        senseConsent = sp.getBool('senseConsent'),
-        pitch = sp.getDouble('pitch') ?? 1.4,
-        dailyGoal = sp.getInt('dailyGoal') ?? 10,
-        hat = sp.getString('hat') ?? '',
-        glass = sp.getString('glass') ?? '',
-        neck = sp.getString('neck') ?? '',
-        body = sp.getString('body') ?? '',
-        face = sp.getString('face') ?? '',
-        fur = sp.getString('fur') ?? 'gray',
-        lastFeedDay = sp.getInt('lastFeedDay') ?? -1,
-        feedStreak = sp.getInt('feedStreak') ?? 0,
-        lastBathDay = sp.getInt('lastBathDay') ?? -100,
-        lastSpinDay = sp.getInt('lastSpinDay') ?? -1,
-        team = _validTeam(sp.getStringList('team')),
-        seenFriends = (sp.getStringList('seenFriends') ?? ['owl', 'hedgehog']).toSet(),
-        owned = (sp.getStringList('owned') ?? ['fur:gray']).toSet(),
-        unlocked = (sp.getStringList('unlocked') ?? []).toSet();
+    : name = sp.getString('name') ?? 'Mimo',
+      coins = sp.getInt('coins') ?? 20,
+      xp = sp.getInt('xp') ?? 0,
+      food = sp.getInt('food') ?? 70,
+      energy = sp.getInt('energy') ?? 80,
+      joy = sp.getInt('joy') ?? 70,
+      hurt = sp.getBool('hurt') ?? false,
+      smarts = sp.getInt('smarts') ?? 30,
+      streak = sp.getInt('streak') ?? 0,
+      todayCorrect = sp.getInt('todayCorrect') ?? 0,
+      goalClaimed = sp.getBool('goalClaimed') ?? false,
+      sound = sp.getBool('sound') ?? true,
+      targetLang = sp.getString('targetLang') ?? 'fr',
+      mainFriend = sp.getString('mainFriend'),
+      setupDone = sp.getBool('setupDone') ?? false,
+      age = sp.getInt('age'),
+      storyTrans = sp.getString('storyTrans') ?? 'ar',
+      remindersOn = sp.getBool('remindersOn') ?? true,
+      reminderAsked = sp.getBool('reminderAsked') ?? false,
+      reminderAllowed = sp.getBool('reminderAllowed') ?? false,
+      senseConsent = sp.getBool('senseConsent'),
+      pitch = sp.getDouble('pitch') ?? 1.4,
+      dailyGoal = sp.getInt('dailyGoal') ?? 10,
+      hat = sp.getString('hat') ?? '',
+      glass = sp.getString('glass') ?? '',
+      neck = sp.getString('neck') ?? '',
+      body = sp.getString('body') ?? '',
+      face = sp.getString('face') ?? '',
+      fur = sp.getString('fur') ?? 'gray',
+      lastFeedDay = sp.getInt('lastFeedDay') ?? -1,
+      feedStreak = sp.getInt('feedStreak') ?? 0,
+      lastBathDay = sp.getInt('lastBathDay') ?? -100,
+      lastSpinDay = sp.getInt('lastSpinDay') ?? -1,
+      team = _validTeam(sp.getStringList('team')),
+      seenFriends = (sp.getStringList('seenFriends') ?? ['owl', 'hedgehog'])
+          .toSet(),
+      owned = (sp.getStringList('owned') ?? ['fur:gray']).toSet(),
+      unlocked = (sp.getStringList('unlocked') ?? []).toSet();
 
   static Future<GameState> load() async {
     final g = GameState._(await SharedPreferences.getInstance());
@@ -193,12 +242,21 @@ class GameState extends ChangeNotifier {
     }
     // Earlier versions let every outfit be worn for free. Keep whatever is being worn, and move
     // old shop purchases to the closet's naming.
-    for (final e in {'hat': hat, 'glass': glass, 'neck': neck, 'body': body, 'face': face}.entries) {
+    for (final e in {
+      'hat': hat,
+      'glass': glass,
+      'neck': neck,
+      'body': body,
+      'face': face,
+    }.entries) {
       if (e.value.isNotEmpty) owned = {...owned, 'wear:${e.key}:${e.value}'};
     }
     owned = {
       for (final o in owned)
-        if (const ['hat:', 'glass:', 'neck:'].any(o.startsWith)) 'wear:$o' else o,
+        if (const ['hat:', 'glass:', 'neck:'].any(o.startsWith))
+          'wear:$o'
+        else
+          o,
     };
 
     final now = DateTime.now().millisecondsSinceEpoch;
@@ -228,12 +286,14 @@ class GameState extends ChangeNotifier {
   static DateTime Function() clock = DateTime.now;
 
   /// Whole calendar days since 1970, in the phone's local time.
-  static int dayOf(DateTime d) => DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ 86400000;
+  static int dayOf(DateTime d) =>
+      DateTime.utc(d.year, d.month, d.day).millisecondsSinceEpoch ~/ 86400000;
   int get today => dayOf(clock());
 
   bool get canFeed => lastFeedDay != today;
   bool get canBath => today - lastBathDay >= Care.bathEveryDays;
-  int get bathDaysLeft => canBath ? 0 : Care.bathEveryDays - (today - lastBathDay);
+  int get bathDaysLeft =>
+      canBath ? 0 : Care.bathEveryDays - (today - lastBathDay);
   bool get freeSpinReady => lastSpinDay != today;
 
   /// How many care tasks are waiting (shown as the red dot on the Care button).
@@ -241,7 +301,9 @@ class GameState extends ChangeNotifier {
 
   /// The feeding streak as it would be after feeding today.
   int get nextFeedStreak => lastFeedDay == today - 1 ? feedStreak + 1 : 1;
-  int get nextFeedReward => Care.feedBase + min((nextFeedStreak - 1) * Care.feedStreakStep, Care.feedMaxBonus);
+  int get nextFeedReward =>
+      Care.feedBase +
+      min((nextFeedStreak - 1) * Care.feedStreakStep, Care.feedMaxBonus);
 
   /// Feeds the friends once a day. Feeding on consecutive days pays more each day.
   CareReward? feed() {
@@ -273,7 +335,8 @@ class GameState extends ChangeNotifier {
     return const CareReward(Care.bathReward);
   }
 
-  bool ownsWear(Gear g) => Prices.wear(g) == 0 || owned.contains('wear:${g.slot}:${g.id}');
+  bool ownsWear(Gear g) =>
+      Prices.wear(g) == 0 || owned.contains('wear:${g.slot}:${g.id}');
 
   bool buyWear(Gear g) {
     if (ownsWear(g)) return true;
@@ -288,7 +351,9 @@ class GameState extends ChangeNotifier {
   /// A voice is yours if it is free, bought, won, or one of an unlocked friend's own voices.
   bool ownsVoice(String id) {
     final s = VoiceStyles.byId(id);
-    return s.price == 0 || owned.contains('voice:$id') || Friends.all.any((f) => isUnlocked(f) && f.voices.contains(id));
+    return s.price == 0 ||
+        owned.contains('voice:$id') ||
+        Friends.all.any((f) => isUnlocked(f) && f.voices.contains(id));
   }
 
   bool buyVoice(VoiceStyle s) {
@@ -313,22 +378,34 @@ class GameState extends ChangeNotifier {
     }
     final index = Wheel.pick(rnd);
     final slice = Wheel.slices[index];
-    SpinResult done(String emoji, String title, String detail) => SpinResult(index, emoji, title, detail);
+    SpinResult done(String emoji, String title, String detail) =>
+        SpinResult(index, emoji, title, detail);
     late SpinResult result;
     switch (slice.kind) {
       case PrizeKind.coins:
         coins += slice.amount;
-        result = done(slice.emoji, '+${slice.amount} coins', 'Spend them on outfits and voices!');
+        result = done(
+          slice.emoji,
+          '+${slice.amount} coins',
+          'Spend them on outfits and voices!',
+        );
       case PrizeKind.xp:
         addXp(slice.amount);
-        result = done(slice.emoji, '+${slice.amount} XP', 'You are closer to the next friend!');
+        result = done(
+          slice.emoji,
+          '+${slice.amount} XP',
+          'You are closer to the next friend!',
+        );
       case PrizeKind.snack:
         food = (food + 40).clamp(0, 100);
         joy = (joy + 10).clamp(0, 100);
         _forgive();
         result = done(slice.emoji, 'Snack box', 'Everyone is full and happy.');
       case PrizeKind.wear:
-        final left = [for (final g in Wardrobe.items) if (!ownsWear(g)) g];
+        final left = [
+          for (final g in Wardrobe.items)
+            if (!ownsWear(g)) g,
+        ];
         if (left.isEmpty) {
           coins += 30;
           result = done('💰', '+30 coins', 'You own every outfit already!');
@@ -338,14 +415,21 @@ class GameState extends ChangeNotifier {
           result = done(g.emoji, g.name, 'A new outfit for the Closet!');
         }
       case PrizeKind.voice:
-        final left = [for (final s in VoiceStyles.all) if (!ownsVoice(s.id)) s];
+        final left = [
+          for (final s in VoiceStyles.all)
+            if (!ownsVoice(s.id)) s,
+        ];
         if (left.isEmpty) {
           coins += 30;
           result = done('💰', '+30 coins', 'You own every voice already!');
         } else {
           final s = left[rnd.nextInt(left.length)];
           owned = {...owned, 'voice:${s.id}'};
-          result = done(s.emoji, '${s.name} voice', 'Pick it in any friend\'s voice list.');
+          result = done(
+            s.emoji,
+            '${s.name} voice',
+            'Pick it in any friend\'s voice list.',
+          );
         }
     }
     _bump('spin');
@@ -365,7 +449,10 @@ class GameState extends ChangeNotifier {
     final all = (1 << size.clamp(1, 60)) - 1;
     var used = count('used_$key') & all;
     if (used == all) used = 0;
-    final free = [for (var i = 0; i < size && i < 60; i++) if (used & (1 << i) == 0) i];
+    final free = [
+      for (var i = 0; i < size && i < 60; i++)
+        if (used & (1 << i) == 0) i,
+    ];
     final pick = free[rnd.nextInt(free.length)];
     counters['n_used_$key'] = used | (1 << pick);
     save();
@@ -378,30 +465,87 @@ class GameState extends ChangeNotifier {
   int groupStars(Subject s, int g) => count('g_${s.name}_$g');
 
   /// How many groups of [s] have been finished at least once.
-  int groupsDone(Subject s) => [for (var g = 0; g < Content.groups; g++) if (groupStars(s, g) > 0) g].length;
+  int groupsDone(Subject s) => [
+    for (var g = 0; g < Content.groups; g++)
+      if (groupStars(s, g) > 0) g,
+  ].length;
 
   /// A topic's level: one more for every group finished. Level 1 at the start, up to 11.
   int topicLevel(Subject s) => 1 + groupsDone(s);
 
+  // ---------- difficulty levels ----------
+  // Inside an age slice there are exactly three levels: Easy (groups 1-4), Medium (5-7) and Hard
+  // (8-10), see Content.levelOf. Each guide remembers its own; random picks stay inside it.
+  static const tierNames = ['Easy', 'Medium', 'Hard'];
+  static const tierEmojis = ['🌱', '🌿', '🌳'];
+
+  String get _tierKey => 'tier_${mainFriend ?? 'owl'}';
+
+  /// The level (0 easy, 1 medium, 2 hard) chosen for the current guide.
+  int get tier => count(_tierKey).clamp(0, 2);
+
+  void setTier(int t) {
+    counters['n_$_tierKey'] = t.clamp(0, 2);
+    _commit();
+  }
+
+  /// The group numbers of level [t].
+  List<int> tierGroups(int t) => [
+    for (var g = 0; g < Content.groups; g++)
+      if (Content.levelOf(g) == t + 1) g,
+  ];
+
+  /// True once every group of level [t] of [s] has been finished at least once.
+  bool tierDone(Subject s, int t) =>
+      tierGroups(t).every((g) => groupStars(s, g) > 0);
+
+  /// How many groups of level [t] of [s] are finished.
+  int tierGroupsDone(Subject s, int t) =>
+      tierGroups(t).where((g) => groupStars(s, g) > 0).length;
+
   final Random _groupRnd = Random();
 
-  /// Picks the group to play next at random. Groups that were never played come first, then the
-  /// ones with the fewest stars, and never the same group twice in a row ([not]).
+  /// Picks the group to play next at random from the chosen level. Groups never played come
+  /// first, then the ones with the fewest stars, and never the same group twice in a row ([not]).
   int pickGroup(Subject s, {int? not}) {
-    var pool = [for (var g = 0; g < Content.groups; g++) if (g != not) g];
-    final fewest = pool.map((g) => groupStars(s, g)).reduce(min);
-    pool = [for (final g in pool) if (groupStars(s, g) == fewest) g];
+    final taskLevel = taskTier(s);
+    var pool = [
+      for (final g in tierGroups(taskLevel))
+        if (g != not) g,
+    ];
+    final fewest = pool.map((g) => taskGroupCompleted(s, g) ? 1 : 0).reduce(min);
+    pool = [
+      for (final g in pool)
+        if ((taskGroupCompleted(s, g) ? 1 : 0) == fewest) g,
+    ];
     return pool[_groupRnd.nextInt(pool.length)];
+  }
+
+  bool taskGroupCompleted(Subject s, int group) =>
+      count('progress_${ageBand}_${s.name}_$group') > 0;
+
+  /// Progress is independent for every task and age slice. Finish all groups
+  /// in Easy, then Medium, then continue practising Hard.
+  int taskTier(Subject s) {
+    for (var level = 0; level < 2; level++) {
+      if (!tierGroups(level).every((g) => taskGroupCompleted(s, g))) return level;
+    }
+    return 2;
   }
 
   /// Saves the result of a finished group (keeps the best) and returns the stars earned (0 to 3).
   int saveGroup(Subject s, int g, int score, int total) {
-    final stars = total <= 0 ? 0 : (score == total ? 3 : (score >= total * 0.6 ? 2 : (score >= 1 ? 1 : 0)));
+    final stars = total <= 0
+        ? 0
+        : (score == total
+              ? 3
+              : (score >= total * 0.6 ? 2 : (score >= 1 ? 1 : 0)));
     return saveStars(s, g, stars);
   }
 
   /// Saves [stars] (0 to 3) for a group if they beat the best so far; returns [stars].
   int saveStars(Subject s, int g, int stars) {
+    counters['n_progress_${ageBand}_${s.name}_$g'] = 1;
     if (stars > groupStars(s, g)) {
       counters['n_g_${s.name}_$g'] = stars;
       if (groupsDone(s) == Content.groups) _bump('mastered');
@@ -414,7 +558,10 @@ class GameState extends ChangeNotifier {
   // The stories are spread over Content.groups groups of five (story i is in group i % 10), and
   // a group is finished once all five have been read to the end. Reading is remembered.
 
-  List<int> storyGroup(int g) => [for (var i = 0; i < kStories.length; i++) if (i % Content.groups == g) i];
+  List<int> storyGroup(int g) => [
+    for (var i = 0; i < kStories.length; i++)
+      if (i % Content.groups == g) i,
+  ];
   bool storyIsRead(int i) => count('sr_$i') > 0;
   int storyGroupRead(int g) => storyGroup(g).where(storyIsRead).length;
 
@@ -425,7 +572,8 @@ class GameState extends ChangeNotifier {
     counters['n_sr_$i'] = 1;
     final g = i % Content.groups;
     var completed = false;
-    if (storyGroupRead(g) == storyGroup(g).length && groupStars(Subject.stories, g) == 0) {
+    if (storyGroupRead(g) == storyGroup(g).length &&
+        groupStars(Subject.stories, g) == 0) {
       coins += 15;
       completed = true;
       saveStars(Subject.stories, g, 3);
@@ -436,8 +584,13 @@ class GameState extends ChangeNotifier {
 
   /// Picks a random story group: groups still to finish first, never the same twice in a row.
   int pickStoryGroup({int? not}) {
-    var pool = [for (var g = 0; g < Content.groups; g++) if (g != not) g];
-    final open = pool.where((g) => groupStars(Subject.stories, g) == 0).toList();
+    var pool = [
+      for (var g = 0; g < Content.groups; g++)
+        if (g != not) g,
+    ];
+    final open = pool
+        .where((g) => groupStars(Subject.stories, g) == 0)
+        .toList();
     if (open.isNotEmpty) pool = open;
     return pool[_groupRnd.nextInt(pool.length)];
   }
@@ -448,24 +601,113 @@ class GameState extends ChangeNotifier {
 
   // ---------- achievements ----------
   late final List<(Achievement, bool Function())> _rules = [
-    (const Achievement('first', '🌱', 'First Steps', 'Answer your first question'), () => _totalCorrect() >= 1),
-    (const Achievement('c50', '🧠', 'Brainy Cat', '50 correct answers'), () => _totalCorrect() >= 50),
-    (const Achievement('c200', '🎓', 'Little Genius', '200 correct answers'), () => _totalCorrect() >= 200),
-    (const Achievement('math', '🧮', 'Math Wizard', '30 correct in Math Kitchen'), () => correctOf(Subject.math) >= 30),
-    (const Achievement('sci', '🔬', 'Little Scientist', '30 correct in Science'), () => correctOf(Subject.science) >= 30),
-    (const Achievement('lang', '🌍', 'Polyglot', '30 correct in Language Lab'), () => correctOf(Subject.language) >= 30),
-    (const Achievement('count', '🦁', 'Safari Counter', '25 correct in Counting'), () => correctOf(Subject.counting) >= 25),
-    (const Achievement('clock', '⏰', 'Time Keeper', '20 correct in Clock Class'), () => correctOf(Subject.clock) >= 20),
-    (const Achievement('spell', '🐝', 'Spelling Champ', '20 words spelled'), () => correctOf(Subject.spelling) >= 20),
-    (const Achievement('perfect', '💯', 'Perfect Round', 'Get every question right in a round'), () => count('perfect') >= 1),
-    (const Achievement('mem', '🃏', 'Memory Master', 'Win 5 memory games'), () => count('memwin') >= 5),
-    (const Achievement('echo', '🦜', 'Parrot Cat', 'Talk to Mimo 10 times'), () => count('echo') >= 10),
-    (const Achievement('speak', '🎤', 'Clear Speaker', 'Pronounce 5 phrases correctly'), () => count('speakwin') >= 5),
-    (const Achievement('story', '📚', 'Story Lover', 'Listen to 3 stories'), () => count('story') >= 3),
-    (const Achievement('shop', '🛍️', 'Shopper', 'Get something in the shop'), () => count('buy') >= 1),
-    (const Achievement('streak3', '🔥', 'On Fire', '3 day streak'), () => streak >= 3),
-    (const Achievement('streak7', '🏅', 'Weekly Hero', '7 day streak'), () => streak >= 7),
-    (const Achievement('lvl5', '⭐', 'Level 5', 'Reach level 5'), () => level >= 5),
+    (
+      const Achievement(
+        'first',
+        '🌱',
+        'First Steps',
+        'Answer your first question',
+      ),
+      () => _totalCorrect() >= 1,
+    ),
+    (
+      const Achievement('c50', '🧠', 'Brainy Cat', '50 correct answers'),
+      () => _totalCorrect() >= 50,
+    ),
+    (
+      const Achievement('c200', '🎓', 'Little Genius', '200 correct answers'),
+      () => _totalCorrect() >= 200,
+    ),
+    (
+      const Achievement(
+        'math',
+        '🧮',
+        'Math Wizard',
+        '30 correct in Math Kitchen',
+      ),
+      () => correctOf(Subject.math) >= 30,
+    ),
+    (
+      const Achievement(
+        'sci',
+        '🔬',
+        'Little Scientist',
+        '30 correct in Science',
+      ),
+      () => correctOf(Subject.science) >= 30,
+    ),
+    (
+      const Achievement('lang', '🌍', 'Polyglot', '30 correct in Language Lab'),
+      () => correctOf(Subject.language) >= 30,
+    ),
+    (
+      const Achievement(
+        'count',
+        '🦁',
+        'Safari Counter',
+        '25 correct in Counting',
+      ),
+      () => correctOf(Subject.counting) >= 25,
+    ),
+    (
+      const Achievement(
+        'clock',
+        '⏰',
+        'Time Keeper',
+        '20 correct in Clock Class',
+      ),
+      () => correctOf(Subject.clock) >= 20,
+    ),
+    (
+      const Achievement('spell', '🐝', 'Spelling Champ', '20 words spelled'),
+      () => correctOf(Subject.spelling) >= 20,
+    ),
+    (
+      const Achievement(
+        'perfect',
+        '💯',
+        'Perfect Round',
+        'Get every question right in a round',
+      ),
+      () => count('perfect') >= 1,
+    ),
+    (
+      const Achievement('mem', '🃏', 'Memory Master', 'Win 5 memory games'),
+      () => count('memwin') >= 5,
+    ),
+    (
+      const Achievement('echo', '🦜', 'Parrot Cat', 'Talk to Mimo 10 times'),
+      () => count('echo') >= 10,
+    ),
+    (
+      const Achievement(
+        'speak',
+        '🎤',
+        'Clear Speaker',
+        'Pronounce 5 phrases correctly',
+      ),
+      () => count('speakwin') >= 5,
+    ),
+    (
+      const Achievement('story', '📚', 'Story Lover', 'Listen to 3 stories'),
+      () => count('story') >= 3,
+    ),
+    (
+      const Achievement('shop', '🛍️', 'Shopper', 'Get something in the shop'),
+      () => count('buy') >= 1,
+    ),
+    (
+      const Achievement('streak3', '🔥', 'On Fire', '3 day streak'),
+      () => streak >= 3,
+    ),
+    (
+      const Achievement('streak7', '🏅', 'Weekly Hero', '7 day streak'),
+      () => streak >= 7,
+    ),
+    (
+      const Achievement('lvl5', '⭐', 'Level 5', 'Reach level 5'),
+      () => level >= 5,
+    ),
   ];
 
   List<Achievement> get achievements => _rules.map((r) => r.$1).toList();
@@ -485,7 +727,9 @@ class GameState extends ChangeNotifier {
     final before = level;
     xp += n;
     if (level > before) {
-      final fresh = [for (var l = before + 1; l <= level; l++) ...Friends.unlockedAt(l)];
+      final fresh = [
+        for (var l = before + 1; l <= level; l++) ...Friends.unlockedAt(l),
+      ];
       banner = Achievement(
         'lvl',
         fresh.isEmpty ? '⬆️' : fresh.first.emoji,
@@ -652,14 +896,20 @@ class GameState extends ChangeNotifier {
 
   static List<String> _validTeam(List<String>? saved) {
     final ids = {for (final f in Friends.all) f.id};
-    if (saved != null && saved.length == 2 && saved.every(ids.contains) && saved[0] != saved[1]) return saved;
+    if (saved != null &&
+        saved.length == 2 &&
+        saved.every(ids.contains) &&
+        saved[0] != saved[1])
+      return saved;
     return ['owl', 'hedgehog'];
   }
 
   /// The voice styles a friend may use (only ones you own). More than one means the voice changes
   /// while talking.
   List<String> voicesFor(String friendId) {
-    final list = (voices[friendId] ?? Friends.byId(friendId).voices).where(ownsVoice).toList();
+    final list = (voices[friendId] ?? Friends.byId(friendId).voices)
+        .where(ownsVoice)
+        .toList();
     return list.isEmpty ? ['sweet'] : list;
   }
 
@@ -672,7 +922,8 @@ class GameState extends ChangeNotifier {
   static const outfitSlots = ['hat', 'glass', 'face', 'neck', 'body'];
 
   /// What [who] (a friend id, or 'mimo') wears in [slot]; '' when nothing.
-  String wornBy(String who, String slot) => who == 'mimo' ? worn(slot) : (friendOutfits['$who:$slot'] ?? '');
+  String wornBy(String who, String slot) =>
+      who == 'mimo' ? worn(slot) : (friendOutfits['$who:$slot'] ?? '');
 
   void wearOn(String who, String slot, String id) {
     if (who == 'mimo') {
@@ -690,9 +941,9 @@ class GameState extends ChangeNotifier {
 
   /// Everything a friend wears, as slot -> outfit id, without the empty slots.
   Map<String, String> outfitOf(String who) => {
-        for (final s in outfitSlots)
-          if (wornBy(who, s).isNotEmpty) s: wornBy(who, s),
-      };
+    for (final s in outfitSlots)
+      if (wornBy(who, s).isNotEmpty) s: wornBy(who, s),
+  };
 
   bool isUnlocked(Friend f) => f.id == mainFriend || level >= f.unlockLevel;
 
@@ -723,10 +974,15 @@ class GameState extends ChangeNotifier {
   }
 
   /// Friends unlocked but not yet opened in the roster.
-  int get newFriends => Friends.all.where((f) => isUnlocked(f) && !seenFriends.contains(f.id)).length;
+  int get newFriends => Friends.all
+      .where((f) => isUnlocked(f) && !seenFriends.contains(f.id))
+      .length;
 
   void markFriendsSeen() {
-    seenFriends = {for (final f in Friends.all) if (isUnlocked(f)) f.id};
+    seenFriends = {
+      for (final f in Friends.all)
+        if (isUnlocked(f)) f.id,
+    };
     save();
     notifyListeners();
   }
@@ -741,26 +997,27 @@ class GameState extends ChangeNotifier {
     return true;
   }
 
-  bool owns(ShopItem i) => owned.contains('${i.slot}:${i.id}') || (i.slot == 'fur' && i.price == 0);
+  bool owns(ShopItem i) =>
+      owned.contains('${i.slot}:${i.id}') || (i.slot == 'fur' && i.price == 0);
 
   bool equipped(ShopItem i) => switch (i.slot) {
-        'hat' => hat == i.id,
-        'glass' => glass == i.id,
-        'neck' => neck == i.id,
-        'fur' => fur == i.id,
-        _ => false,
-      };
+    'hat' => hat == i.id,
+    'glass' => glass == i.id,
+    'neck' => neck == i.id,
+    'fur' => fur == i.id,
+    _ => false,
+  };
 
   /// What Mimo is wearing in [slot] ('' when nothing).
   String worn(String slot) => switch (slot) {
-        'hat' => hat,
-        'glass' => glass,
-        'neck' => neck,
-        'body' => body,
-        'face' => face,
-        'fur' => fur,
-        _ => '',
-      };
+    'hat' => hat,
+    'glass' => glass,
+    'neck' => neck,
+    'body' => body,
+    'face' => face,
+    'fur' => fur,
+    _ => '',
+  };
 
   void wear(String slot, String id) {
     switch (slot) {
@@ -800,7 +1057,6 @@ class GameState extends ChangeNotifier {
     sp.setInt('todayCorrect', todayCorrect);
     sp.setBool('goalClaimed', goalClaimed);
     sp.setBool('sound', sound);
-    sp.setInt('difficulty', difficulty);
     sp.setString('targetLang', targetLang);
     final main = mainFriend;
     if (main == null) {
@@ -840,7 +1096,9 @@ class GameState extends ChangeNotifier {
     sp.setStringList('team', team);
     sp.setStringList('seenFriends', seenFriends.toList());
     voices.forEach((id, styles) => sp.setStringList('voices_$id', styles));
-    sp.setStringList('outfits', [for (final e in friendOutfits.entries) '${e.key}=${e.value}']);
+    sp.setStringList('outfits', [
+      for (final e in friendOutfits.entries) '${e.key}=${e.value}',
+    ]);
     sp.setStringList('owned', owned.toList());
     sp.setStringList('unlocked', unlocked.toList());
     sp.setInt('ts', DateTime.now().millisecondsSinceEpoch);

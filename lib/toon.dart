@@ -209,22 +209,28 @@ OwnTransform _mouth(double px, double py, double grow) =>
 
 /// The order of every list is the drawing order (back to front).
 class ToonSpecs {
-  // Every character stands on one skeleton (see tool/street_art.dart): shoulders at (400, 585) and
-  // (600, 585), neck at (500, 505), feet on the ground at y = 958.
+  // Every character stands on one baby skeleton (see tool/street_cast.dart): shoulders at
+  // (404, 628) and (596, 628), neck at (500, 590), hips at (451, 850) and (549, 850), feet on the
+  // ground at y = 958.
   static const _feet = Offset(500, 958);
-  static const _neck = Offset(500, 505);
+  static const _neck = Offset(500, 590);
 
   /// The two legs (drawn behind the body, whose shorts cover the hips). Each swings from the hip:
   /// lifting a leg shortens it (the knee comes up) and swings the foot out to the side, and
   /// standing with the legs apart swings both outward.
   static List<LayerSpec> _legs() => [
-    LayerSpec('leg_left', own: _leg(440, 800, right: false)),
-    LayerSpec('leg_right', own: _leg(560, 800, right: true)),
+    LayerSpec('leg_left', own: _leg(451, 850, right: false, reach: 0.35)),
+    LayerSpec('leg_right', own: _leg(549, 850, right: true, reach: 0.35)),
   ];
 
-  static OwnTransform _leg(double hx, double hy, {required bool right}) =>
+  static OwnTransform _leg(
+    double hx,
+    double hy, {
+    required bool right,
+    double reach = 1, // short legs lift less, or the foot vanishes into the shorts
+  }) =>
       (s, k) {
-        final lift = (right ? s.legR : s.legL).clamp(0.0, 14.0);
+        final lift = (right ? s.legR : s.legL).clamp(0.0, 14.0) * reach;
         final out = (lift * 2.6 + s.spread * 2.2) * (right ? -1 : 1);
         return _move(0, -lift * 3.0, k) *
             _move(hx, hy, k) *
@@ -232,8 +238,17 @@ class ToonSpecs {
             Matrix4.diagonal3Values(1, 1 - lift * 0.032, 1) *
             _move(-hx, -hy, k);
       };
-  static OwnTransform _armL() => _arm(400, 585);
-  static OwnTransform _armR() => _arm(600, 585, right: true);
+  /// A short arm or wing: past a sideways spread it rises more slowly, so even fully raised it
+  /// stays beside the big head instead of covering the face.
+  static OwnTransform _shortArm(double px, double py, {bool right = false}) =>
+      (s, k) {
+        final up = right ? -1.0 : 1.0; // which turning direction raises this arm
+        final raise = (right ? s.armR : s.armL) * up;
+        final shown = raise > 60 ? 60 + (raise - 60) * 0.4 : raise;
+        return _rotAbout(px, py, shown * up, k);
+      };
+  static OwnTransform _armL() => _shortArm(404, 628);
+  static OwnTransform _armR() => _shortArm(596, 628, right: true);
 
   static final owl = ToonSpec(
     [
@@ -248,16 +263,16 @@ class ToonSpecs {
           own: (s, k) => _move((n.isOdd ? 14 : -14) * _tri(s, 3), 0, k),
         ),
       const LayerSpec('head', head: true),
-      ..._eyes(const Offset(446, 330), const Offset(554, 330), 42, 96),
+      ..._eyes(const Offset(418, 404), const Offset(582, 404), 62, 136),
       const LayerSpec('glasses', head: true),
-      LayerSpec('beak', head: true, own: _talk(500, 392, 0.2)),
+      LayerSpec('beak', head: true, own: _talk(500, 480, 0.2)),
       const LayerSpec('cheeks', head: true),
       const LayerSpec('brows', head: true),
       const LayerSpec('cap', head: true),
       LayerSpec(
         'tassel',
         head: true,
-        own: (s, k) => _rotAbout(500, 158, s.sway, k),
+        own: (s, k) => _rotAbout(500, 154, s.sway, k),
       ),
       LayerSpec('wing_left', own: _armL()),
       LayerSpec('wing_right', own: _armR()),
@@ -285,18 +300,12 @@ class ToonSpecs {
       const LayerSpec('ears', head: true),
       const LayerSpec('body'),
       const LayerSpec('scarf'),
-      LayerSpec('scarf_tail', own: (s, k) => _rotAbout(574, 536, s.sway, k)),
+      LayerSpec('scarf_tail', own: (s, k) => _rotAbout(566, 626, s.sway, k)),
       const LayerSpec('quills_front', head: true),
       const LayerSpec('head', head: true),
-      ..._eyes(
-        const Offset(456, 352),
-        const Offset(544, 352),
-        30,
-        72,
-        look: 0.6,
-      ),
+      ..._eyes(const Offset(418, 404), const Offset(582, 404), 54, 120),
       const LayerSpec('snout', head: true),
-      LayerSpec('mouth', head: true, own: _mouth(500, 498, 0.3)),
+      LayerSpec('mouth', head: true, own: _mouth(500, 505, 0.3)),
       const LayerSpec('cheeks', head: true),
       LayerSpec('arm_left', own: _armL()),
       LayerSpec('arm_right', own: _armR()),
@@ -314,10 +323,10 @@ class ToonSpecs {
       const LayerSpec('body'),
       const LayerSpec('straps'),
       const LayerSpec('head', head: true),
-      ..._eyes(const Offset(448, 340), const Offset(552, 340), 36, 84),
-      LayerSpec('mouth', head: true, own: _mouth(500, 447, 0.3)),
+      ..._eyes(const Offset(418, 404), const Offset(582, 404), 58, 128),
+      LayerSpec('mouth', head: true, own: _mouth(500, 502, 0.3)),
       const LayerSpec('cheeks', head: true),
-      LayerSpec('hat', head: true, own: _swing(500, 210, 0, -3, 3)),
+      LayerSpec('hat', head: true, own: _swing(500, 262, 0, -3, 3)),
       // the map is held in the left hand, so it moves with that arm
       LayerSpec('scroll', via: _armL()),
       LayerSpec('arm_left', own: _armL()),
@@ -326,7 +335,7 @@ class ToonSpecs {
       LayerSpec(
         'continents',
         via: _armR(),
-        clipCenter: const Offset(672, 736),
+        clipCenter: const Offset(660, 762),
         clipR: 44,
         own: (s, k) => _move(-136 * _saw(s, 7), 0, k),
       ),
@@ -342,9 +351,9 @@ class ToonSpecs {
       const LayerSpec('body'),
       const LayerSpec('head', head: true),
       const LayerSpec('goggles', head: true),
-      ..._eyes(const Offset(452, 334), const Offset(548, 334), 34, 80),
+      ..._eyes(const Offset(418, 404), const Offset(582, 404), 58, 128),
       const LayerSpec('brows', head: true),
-      LayerSpec('beak', head: true, own: _talk(500, 418, 0.25)),
+      LayerSpec('beak', head: true, own: _talk(500, 482, 0.2)),
       const LayerSpec('cheeks', head: true),
       const LayerSpec('bowtie'),
       LayerSpec('flipper_left', own: _armL()),
@@ -366,25 +375,25 @@ class ToonSpecs {
   static final octopus = ToonSpec(
     [
       // six tentacles; the left one holds the palette and the right one the brush
-      LayerSpec('tentacle_3', own: _swing(472, 640, -4, 5, 3.4, 0)),
-      LayerSpec('tentacle_4', own: _swing(528, 640, -4, 5, 2.9, -0.5)),
-      LayerSpec('tentacle_2', own: _swing(430, 630, -4, 5, 2.7, -0.2)),
-      LayerSpec('tentacle_5', own: _swing(570, 630, -4, 5, 3.2, -0.6)),
+      LayerSpec('tentacle_3', own: _swing(472, 660, -4, 5, 3.4, 0)),
+      LayerSpec('tentacle_4', own: _swing(528, 660, -4, 5, 2.9, -0.5)),
+      LayerSpec('tentacle_2', own: _swing(430, 650, -4, 5, 2.7, -0.2)),
+      LayerSpec('tentacle_5', own: _swing(570, 650, -4, 5, 3.2, -0.6)),
       LayerSpec(
         'tentacle_1',
-        own: _both(_arm(404, 610), _swing(404, 610, -4, 5, 3.1)),
+        own: _both(_arm(404, 640), _swing(404, 640, -4, 5, 3.1)),
       ),
-      LayerSpec('tentacle_6', own: _arm(596, 610, right: true)),
+      LayerSpec('tentacle_6', own: _arm(596, 640, right: true)),
       const LayerSpec('base'),
       const LayerSpec('head', head: true),
-      ..._eyes(const Offset(430, 452), const Offset(570, 452), 44, 100),
+      ..._eyes(const Offset(418, 420), const Offset(582, 420), 60, 132),
       const LayerSpec('brows', head: true),
-      LayerSpec('mouth', head: true, own: _mouth(500, 534, 0.35)),
+      LayerSpec('mouth', head: true, own: _mouth(500, 512, 0.35)),
       const LayerSpec('cheeks', head: true),
-      LayerSpec('beret', head: true, own: _swing(500, 160, 0, -3, 3.4)),
+      LayerSpec('beret', head: true, own: _swing(500, 228, 0, -3, 3.4)),
     ],
     _feet,
-    const Offset(500, 600),
+    _neck,
     962,
     restL: 125,
     restR: 130,
@@ -398,16 +407,16 @@ class ToonSpecs {
       const LayerSpec('body'),
       const LayerSpec('head_tufts', head: true),
       const LayerSpec('head', head: true),
-      ..._eyes(const Offset(450, 322), const Offset(550, 322), 36, 84),
+      ..._eyes(const Offset(418, 404), const Offset(582, 404), 58, 128),
       const LayerSpec('brows', head: true),
-      LayerSpec('beak', head: true, own: _talk(500, 395, 0.2)),
+      LayerSpec('beak', head: true, own: _talk(500, 482, 0.2)),
       const LayerSpec('cheeks', head: true),
       const LayerSpec('scarf'),
       LayerSpec(
         'thought',
         own: (s, k) => _scaleAbout(
-          215,
-          150,
+          172,
+          162,
           1 + 0.08 * _tri(s, 2.8),
           1 + 0.08 * _tri(s, 2.8),
           k,
@@ -415,7 +424,7 @@ class ToonSpecs {
       ),
       LayerSpec('wing_left', own: _armL()),
       // the face-down card hangs from the left wing and swings gently
-      LayerSpec('card_left', via: _armL(), own: _swing(366, 846, -4, 5, 3)),
+      LayerSpec('card_left', via: _armL(), own: _swing(368, 798, -4, 5, 3)),
       LayerSpec('wing_right', own: _armR()),
     ],
     _feet,
@@ -431,7 +440,7 @@ class ToonSpecs {
           'echo_${i + 1}',
           own: (s, k) {
             final p = _saw(s, 2.4, i * 0.2083);
-            return _scaleAbout(500, 330, 0.9 + 0.17 * p, 0.9 + 0.17 * p, k);
+            return _scaleAbout(500, 404, 0.9 + 0.17 * p, 0.9 + 0.17 * p, k);
           },
           alpha: (s) {
             final p = _saw(s, 2.4, i * 0.2083);
@@ -441,16 +450,16 @@ class ToonSpecs {
       LayerSpec('stars', alpha: (s) => 1 - 0.55 * _tri(s, 2.2)),
       LayerSpec(
         'tail',
-        own: (s, k) => _rotAbout(600, 790, -5 + 12 * _tri(s, 2.8), k),
+        own: (s, k) => _rotAbout(600, 800, -5 + 12 * _tri(s, 2.8), k),
       ),
       ..._legs(),
       const LayerSpec('body'),
       const LayerSpec('collar'),
       const LayerSpec('ears', head: true),
       const LayerSpec('head', head: true),
-      ..._eyes(const Offset(440, 322), const Offset(560, 322), 40, 92),
+      ..._eyes(const Offset(418, 404), const Offset(582, 404), 60, 132),
       const LayerSpec('nose', head: true),
-      LayerSpec('mouth', head: true, own: _mouth(500, 435, 0.3)),
+      LayerSpec('mouth', head: true, own: _mouth(500, 510, 0.3)),
       const LayerSpec('whiskers', head: true),
       const LayerSpec('cheeks', head: true),
       // the storybook is held in the left paw
@@ -475,9 +484,9 @@ class ToonSpecs {
       const LayerSpec('body'),
       const LayerSpec('ears', head: true),
       const LayerSpec('head', head: true),
-      ..._eyes(const Offset(435, 342), const Offset(565, 342), 42, 96),
+      ..._eyes(const Offset(418, 404), const Offset(582, 404), 56, 124),
       const LayerSpec('nose', head: true),
-      LayerSpec('mouth', head: true, own: _mouth(500, 440, 0.3)),
+      LayerSpec('mouth', head: true, own: _mouth(500, 520, 0.3)),
       const LayerSpec('cheeks', head: true),
       LayerSpec('arm_left', own: _armL()),
       LayerSpec('arm_right', own: _armR()),
@@ -508,19 +517,29 @@ class ToonSpecs {
 class GearFit {
   final double hx, hy, w, bodyDy;
   final bool body;
-  const GearFit(this.hx, this.hy, this.w, {this.bodyDy = 0, this.body = true});
+  /// Width the clothes are scaled by, when the head is too big to size the torso with.
+  final double? bodyW;
+  const GearFit(
+    this.hx,
+    this.hy,
+    this.w, {
+    this.bodyDy = 0,
+    this.body = true,
+    this.bodyW,
+  });
 }
 
 class GearFits {
-  // the clothes' torso should start near y = 560, just under the neck of the tee
-  static const owl = GearFit(500, 343, 352, bodyDy: 89);
-  static const hedgehog = GearFit(500, 363, 292, bodyDy: 91);
-  static const turtle = GearFit(500, 353, 288, bodyDy: 102);
-  static const penguin = GearFit(500, 347, 304, bodyDy: 102);
-  static const octopus = GearFit(500, 465, 380, body: false);
-  static const crow = GearFit(500, 335, 304, bodyDy: 115);
-  static const cat = GearFit(500, 335, 340, bodyDy: 101);
-  static const panda = GearFit(500, 335, 368, bodyDy: 101);
+  // every baby head is the same size, and the clothes' torso starts just under it
+  static const _baby = GearFit(500, 418, 500, bodyDy: 44, bodyW: 352);
+  static const owl = _baby;
+  static const hedgehog = _baby;
+  static const turtle = _baby;
+  static const penguin = _baby;
+  static const octopus = GearFit(500, 434, 500, body: false);
+  static const crow = _baby;
+  static const cat = _baby;
+  static const panda = _baby;
 
   static GearFit of(Toon t) => switch (t) {
     Toon.owl => owl,
@@ -614,11 +633,17 @@ class _ToonPainter extends CustomPainter {
   };
 
   /// Draws outfit parts, which were made for the cat, scaled and moved onto this character.
-  void _fitted(Canvas canvas, double k, double dy, void Function(Pen p) draw) {
+  void _fitted(
+    Canvas canvas,
+    double k,
+    double dy,
+    void Function(Pen p) draw, {
+    double? width,
+  }) {
     final fit = GearFits.of(rig.toon);
     canvas.save();
     canvas.translate(fit.hx * k, (fit.hy + dy) * k);
-    canvas.scale(fit.w / 66 * k);
+    canvas.scale((width ?? fit.w) / 66 * k);
     canvas.translate(-50, -(48 + Pen.top)); // the cat's head centre
     draw(Pen(canvas, 1));
     canvas.restore();
@@ -631,7 +656,7 @@ class _ToonPainter extends CustomPainter {
     final id = outfit['body'];
     final fit = GearFits.of(rig.toon);
     if (id == null || !fit.body) return;
-    _fitted(canvas, k, fit.bodyDy, (p) {
+    _fitted(canvas, k, fit.bodyDy, width: fit.bodyW, (p) {
       if (front) {
         Wardrobe.bodyFront(p, id, p.svg(_catTorso));
       } else {

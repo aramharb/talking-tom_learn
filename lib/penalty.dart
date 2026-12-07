@@ -13,7 +13,7 @@ import 'widgets.dart';
 ///
 /// There are 10 groups. In higher groups the keeper reads your shots better: it more often dives
 /// to the spot you shoot at most. Scoring saves the group with 1 to 3 stars.
-class PenaltyScreen extends StatefulWidget {
+class PenaltyScreen extends StatefulWidget implements LearningScreen {
   final AppCtx app;
   const PenaltyScreen(this.app, {super.key});
   @override
